@@ -201,7 +201,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 5; // versão, preenchida por construir.py
+  var V = 6; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -480,16 +480,18 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   }
   function fed() { return S.fed.day === key(new Date()) ? S.fed : { n: 0, at: 0 }; }
   function renderFood() {
-    var f = fed(), lv = food ? food.level : 0, low = S.food.ready && lv > 0, t = lv === 2 ? 'Vazio' : 'Quase vazio';
+    var f = fed(), now = food && food.day === key(new Date()), auto = now && food.auto >= 0 ? food.auto : null, n = f.n + (auto || 0), lv = food ? food.level : 0, low = S.food.ready && lv > 0, t = lv === 2 ? 'Vazio' : 'Quase vazio';
     $('foodStatus').className = low || (food && food.stuck) ? 'tag' + (lv === 2 || (food && food.stuck) ? ' bad' : '') : 'status' + (foodErr ? ' err' : '');
     setHtml('foodStatus', food && food.stuck ? 'Comida presa' : low ? t : esc(foodErr));
     $('low').className = low && !offline ? 'tag' + (lv === 2 ? ' bad' : '') : 'hidden';
     setHtml('low', lv === 2 ? 'O dispensador das gatas está vazio' : 'A comida das gatas está a acabar');
     setHtml('food', '<svg width="104" height="104" viewBox="0 0 104 104" fill="none" aria-hidden="true"><path d="M30 8h44l6 50H24z" fill="#fff" stroke="#dcdce0" stroke-width="2" stroke-linejoin="round"/>' +
       '<path d="' + (lv === 2 ? '' : lv === 1 ? 'M26.500 48h51l1 8h-53z' : 'M31 22h42l4.500 34h-51z') + '" fill="' + (lv === 1 ? '#ff9f0a' : '#d9a066') + '"/><path d="M44 60h16l4 12H40z" fill="#e3e3e8"/><path d="M14 74h76l-8 20a4 4 0 0 1-4 3H26a4 4 0 0 1-4-3z" fill="#fff" stroke="#dcdce0" stroke-width="2" stroke-linejoin="round"/></svg>' +
-      (S.food.ready ? '<div><b>' + f.n + (f.n === 1 ? ' porção' : ' porções') + '</b><span>Dadas hoje pelo hub' + (f.at && !f.unsure ? ', às ' + hhmm(new Date(f.at)) : '') + '</span>' +
+      (S.food.ready ? '<div><b>' + n + (n === 1 ? ' porção' : ' porções') + ' hoje</b>' + (auto === null ? '' : '<span>' + auto + ' do horário automático</span>') +
+        '<span>' + f.n + ' pelo hub' + (f.at && !f.unsure ? ', às ' + hhmm(new Date(f.at)) : '') + '</span>' +
+        (now && food.failed ? '<span style="color:#c4001a">' + (food.failed === 1 ? 'Uma refeição automática falhou' : food.failed + ' refeições automáticas falharam') + '</span>' : '') +
         (f.unsure ? '<span>Pedido das ' + hhmm(new Date(f.at)) + ' por confirmar</span>' : '') +
-        (food && food.eaten >= 0 ? '<span>Comeram ' + Math.round(food.eaten) + ' g hoje</span>' : '') + '</div>'
+        (now && food.eaten >= 0 ? '<span>Comeram ' + Math.round(food.eaten) + ' g hoje</span>' : '') + '</div>'
         : '<div><b>Por ligar</b><span>Junta a chave do dispensador nas definições</span></div>'));
     setHtml('foodBtns', '<button class="btn blue" data-a="feed"' + (S.food.ready && !feeding ? '' : ' disabled') + '>' + (feeding ? 'A dar comida…' : 'Dar ' + PORTIONS + ' porções') + '</button>');
   }

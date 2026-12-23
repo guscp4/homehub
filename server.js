@@ -201,7 +201,7 @@ const PORTIONS = 4;
 // level: 0 normal, 1 a acabar, 2 vazio. "arg" é o parâmetro das porções.
 const FEEDERS = {
   'mmgg.feeder.petfeeder': { old: true },
-  'mmgg.feeder.fi1': { level: [2, 6], arg: 5 }, 'mmgg.feeder.inland': { level: [2, 6], arg: 5 },
+  'mmgg.feeder.fi1': { level: [2, 6], arg: 5, plan: true }, 'mmgg.feeder.inland': { level: [2, 6], arg: 5, plan: true },
   'xiaomi.feeder.iv2001': { level: [2, 6], stuck: [2, 10], eaten: [2, 18], arg: 8, target: [2, 7] },
   'xiaomi.feeder.pi2001': { level: [2, 6], stuck: [2, 10], eaten: [2, 18], arg: 8, target: [2, 7] },
   'xiaomi.feeder.iv2002': { level: [2, 6], stuck: [2, 11], arg: 5 }
@@ -218,11 +218,27 @@ async function prop(p) {
   const r = (await ask('get_properties', [{ did: p.join('-'), siid: p[0], piid: p[1] }]))[0];
   return r && !r.code ? r.value : undefined;
 }
+// Horário automático, em duas páginas de 5 refeições: "id,hora,minuto,porções,estado" repetido.
+// Estado: 0 saiu, 1 falhou, 254 a sair, 255 por sair. Volta a 255 à meia-noite do aparelho.
+async function mealPlan() {
+  const meals = {};
+  for (const page of [0, 1]) {
+    const r = await ask('action', { did: 'horario', siid: 5, aiid: 6, in: [{ piid: 11, value: page }] });
+    const n = String((r && r.out && (r.out[0] && r.out[0].value !== undefined ? r.out[0].value : r.out[0])) || '').split(',').map(Number);
+    if (n.length < 5 || n.length % 5 || !n.every(Number.isInteger)) throw new Error('Horário ilegível');
+    for (let i = 0; i < n.length; i += 5) if (n[i + 1] < 24 && n[i + 2] < 60 && n[i + 3] <= 30) meals[n[i]] = { n: n[i + 3], st: n[i + 4] };
+  }
+  const all = Object.values(meals);
+  return { auto: all.filter(m => m.st === 0).reduce((t, m) => t + m.n, 0), failed: all.filter(m => m.st === 1).length };
+}
 async function foodStatus() {
   if (foodCache && Date.now() - foodCache.at < 20000) return foodCache.v;
   const m = await feederModel(), v = {};
   if (m.old) v.level = (await ask('getprops'))[0];
   else { v.level = await prop(m.level); v.stuck = !!(await prop(m.stuck)); v.eaten = await prop(m.eaten); }
+  // Sem horário legível, o hub mostra só as porções que ele próprio deu
+  if (m.plan) try { Object.assign(v, await mealPlan()); } catch (e) {}
+  v.day = fedToday().day;
   foodCache = { at: Date.now(), v };
   return v;
 }

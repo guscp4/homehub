@@ -1,9 +1,9 @@
 {
- "versao": 5,
- "notas": "Blocos Aspirador e Comida, com dispensador das gatas e tempo de limpeza.",
+ "versao": 6,
+ "notas": "O bloco Comida soma as refeições do horário automático e avisa se alguma falhar.",
  "ficheiros": {
-  "server.js": "92f03a381160e83dd07633b75a7294210cdf32eb42b7d6058ff4682fe4016048",
-  "index.html": "0f60d2097160db695740e87e2ede8961ca6debc957d50a44cbf4e02249c84088",
+  "server.js": "4d65a94a183f8d06f5ecf655652e5368fa2d2248e4c7579ad1cd27e11e752961",
+  "index.html": "a01da6e0527e5150abb0db49c89577d855dda2834ff628df4f3934d1e4a4ff07",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",
