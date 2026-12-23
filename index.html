@@ -30,6 +30,7 @@ svg{display:block}
 #track.drag{transition:none}
 .screen{width:50%;height:100%;padding:24px 24px 6px;display:flex}
 .col{display:flex;flex-direction:column;flex:1 1 0%;min-width:0;margin-left:20px}
+.col.left{flex-grow:1.15;margin-left:0}
 .block{background:#f5f5f7;border-radius:28px;padding:26px 28px;min-width:0}
 .block h2{font-size:22px;font-weight:600;letter-spacing:-.3px;margin:0}
 .head{display:flex;align-items:center;justify-content:space-between;min-height:44px}
@@ -44,15 +45,15 @@ svg{display:block}
 #gear svg{margin:0 auto}
 
 /* Dia, hora e tempo */
-#now{flex:1.15 1 0%;display:flex;flex-direction:column;justify-content:space-between;padding:32px 34px}
-#date{font-size:28px;font-weight:600;letter-spacing:-.4px}
-#clock{font-size:148px;font-weight:600;line-height:1;letter-spacing:-3px;margin:4px 0 0 -6px;white-space:nowrap}
-#wxNow{display:flex;align-items:center}
+#now{flex:0 0 auto;margin-bottom:20px;padding:26px 30px}
+#date{font-size:26px;font-weight:600;letter-spacing:-.4px}
+#clock{font-size:120px;font-weight:600;line-height:1;letter-spacing:-3px;margin:4px 0 0 -6px;white-space:nowrap}
+#wxNow{display:flex;align-items:center;margin-top:14px;min-height:64px}
 #wxNow .t{font-size:54px;font-weight:500;letter-spacing:-2px;line-height:1;margin:0 18px 0 14px}
 #wxNow .d{font-size:18px;line-height:1.35}
-#fc{display:flex;margin-top:26px}
+#fc{display:flex;margin-top:16px}
 .day{flex:1 1 0%;text-align:center;font-size:16px}
-.day svg{margin:8px auto}
+.day svg{margin:5px auto}
 .day b{font-weight:600}
 
 /* Tarefas */
@@ -74,6 +75,27 @@ svg{display:block}
 .note{display:block;width:100%;background:#fff;border-radius:16px;padding:14px 18px;margin-bottom:10px;font-size:20px;line-height:1.35;word-wrap:break-word;overflow-wrap:break-word}
 .note small{display:block;font-size:15px;color:#6e6e73;margin-top:3px}
 .empty{font-size:18px;color:#6e6e73;margin:8px 0}
+
+/* Spotify */
+#spotify{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#spotify .what{flex:1 1 0%;min-height:0;width:100%;display:flex;align-items:center}
+#spotify .art{width:190px;height:190px;border-radius:8px;flex:0 0 auto;margin-right:24px;background:#e3e3e8;color:#86868b;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.art img{width:100%;height:100%;object-fit:contain;display:block}
+#spotify .t{flex:1 1 0%;min-width:0}
+#spotify .t b,#spotify .t span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25}
+#spotify .t b{font-size:26px;font-weight:600;letter-spacing:-.5px}
+#spotify .t span{font-size:19px;color:#6e6e73;margin-top:4px}
+#spotify .t span.dv{font-size:16px;-webkit-line-clamp:1}
+.ctls{display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.ctl{width:64px;height:60px;flex:0 0 auto}
+.ctl svg{margin:0 auto}
+.ctl.big{width:60px;border-radius:30px;background:#1d1d1f;color:#fff;margin:0 22px}
+.ctl:active{opacity:.6}
+.ctl[disabled]{opacity:.35}
+.chip{display:inline-block;min-height:44px;border-radius:22px;background:#e3e3e8;padding:0 18px;font-size:17px;margin:0 8px 8px 0}
+.chip.on{background:#1d1d1f;color:#fff}
+.pl{display:flex;align-items:center;width:100%;min-height:68px;font-size:19px}
+.pl .art{width:52px;height:52px;border-radius:4px;background:#e3e3e8;margin-right:16px;flex:0 0 auto;overflow:hidden}
 
 /* Energia */
 #energy{flex:1.5 1 0%;display:flex;flex-direction:column}
@@ -136,18 +158,20 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
 /* Safari com barras visíveis: menos altura */
 @media (max-height:700px){
-  #clock{font-size:120px}
+  #clock{font-size:92px}
+  #wxNow{margin-top:6px}
+  #fc{margin-top:8px}
+  #spotify .art{width:116px;height:116px}
   .task{min-height:60px}
   .block{padding-top:18px}
-  #now{padding-top:24px;padding-bottom:24px}
+  #now{padding-top:18px;padding-bottom:18px}
   .nums .main b{font-size:62px}
 }
 /* Se alguém rodar o iPad, os blocos empilham em vez de encolher */
 @media (orientation:portrait){
   .screen{flex-direction:column}
   .col{margin:20px 0 0}
-  #now{flex:0 0 auto}
-  #fc{margin-top:20px}
+  .col.left{margin:0}
 }
 @media (prefers-reduced-motion:reduce){#track,#toast,#night{transition:none}}
 </style>
@@ -155,16 +179,19 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <body>
 <div id="view"><div id="track">
   <section class="screen" aria-label="Início">
-    <div class="block" id="now">
-      <div><div id="date"></div><div id="clock"></div></div>
-      <div><div id="wxNow"><span class="grey">A carregar o tempo…</span></div><div id="fc"></div></div>
-    </div>
-    <div class="col">
-      <div class="block" id="tasks"><div class="head"><h2>Tarefas</h2></div><div id="taskList"></div></div>
+    <div class="col left">
+      <div class="block" id="now">
+        <div><div id="date"></div><div id="clock"></div></div>
+        <div><div id="wxNow"><span class="grey">A carregar o tempo…</span></div><div id="fc"></div></div>
+      </div>
       <div class="block" id="notes">
         <div class="head"><h2>Recados</h2><button class="add" data-a="newNote" aria-label="Novo recado"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 3v16M3 11h16"/></svg></button></div>
         <div class="scroll" id="noteList"></div>
       </div>
+    </div>
+    <div class="col">
+      <div class="block" id="tasks"><div class="head"><h2>Tarefas</h2></div><div id="taskList"></div></div>
+      <div class="block" id="spotify"></div>
     </div>
   </section>
   <section class="screen" aria-label="Energia, aspirador e comida">
@@ -201,7 +228,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 6; // versão, preenchida por construir.py
+  var V = 7; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -210,6 +237,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   var DAY_START = 4;
   var S, page = 0, weather = null, wxAt = 0, awakeUntil = 0;
   var energy = null, power = null, vac = null, vacErr = '', food = null, foodErr = '', feeding = false;
+  var song = null, songErr = '', songAt = 0;
   var Q = [], busy = false, ver = 0, offline = false;
 
   function $(id) { return document.getElementById(id); }
@@ -226,6 +254,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     var def = { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 };
     S = read(KEY) || { tasks: ['Comprimido da manhã', 'Comprimido da noite'], done: { day: '', items: {} }, notes: [], set: def, vac: { ip: '', ready: false } };
     if (!S.food) S.food = { ip: '', ready: false, model: '' };
+    if (!S.sp) S.sp = { id: '', ready: false };
     if (!S.fed) S.fed = { day: '', n: 0, at: 0 };
     Q = read(QKEY) || [];
   }
@@ -236,11 +265,12 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   function op(o) { Q.push(o); ver++; save(); flush(); }
   function setOffline(v) { offline = v; $('off').className = v ? '' : 'hidden'; renderFood(); }
   function adopt(d) {
-    var city = S.set.lat + ',' + S.set.lon, was = S.vac.ready, wasFood = S.food.ready;
+    var city = S.set.lat + ',' + S.set.lon, was = S.vac.ready, wasFood = S.food.ready, wasSp = S.sp.id + S.sp.ready;
     S = d; save(); setOffline(false); checkVersion(); renderTasks(); renderNotes(); renderEnergy(); tick();
     if (city !== S.set.lat + ',' + S.set.lon) loadWeather();
     if (was !== S.vac.ready) loadVac();
     if (wasFood !== S.food.ready) loadFood(); else renderFood();
+    if (wasSp !== S.sp.id + S.sp.ready) loadSong();
   }
   // O servidor já tem outra versão: recarrega, uma vez por versão, quando não houver uma janela aberta
   function checkVersion() {
@@ -512,6 +542,82 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     else feedNow();
   }
 
+  /* ---------- Spotify ---------- */
+  var NOTE = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+  var HEAD = '<div class="head"><h2>Spotify</h2></div>';
+  function art(u) { return '<span class="art">' + (u ? '<img src="' + esc(u) + '" alt="">' : NOTE) + '</span>'; }
+  function loadSong() {
+    songAt = Date.now();
+    if (!S.sp.ready) { song = null; songErr = ''; renderSong(); return; }
+    request('GET', '/api/spotify', null, function (err, d) { songErr = err || ''; song = d; songAt = Date.now(); renderSong(); });
+  }
+  // Pergunta mais vezes com música a tocar, e só com o ecrã ligado: o Spotify limita os pedidos
+  function songTick() {
+    if (!S.sp.ready || document.visibilityState !== 'visible') return;
+    var every = song && song.playing ? Math.min(10000, Math.max(1500, song.left + 800)) : 30000;
+    if (Date.now() - songAt >= every) loadSong();
+  }
+  function ctl(c, label, path, cls, off) { return '<button class="ctl' + cls + '" data-a="sp" data-v="' + c + '" aria-label="' + label + '"' + (off ? ' disabled' : '') + '><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + path + '"/></svg></button>'; }
+  function renderSong() {
+    var s = song, on = s && s.on, h;
+    if (!S.sp.ready) {
+      h = HEAD + '<div class="what">' + art('') + '<span class="t"><span>' + (S.sp.id ? 'Falta autorizar a conta' : 'Junta o Client ID nas definições') + '</span></span></div>' +
+        (S.sp.id ? '<button class="btn blue" data-a="spLogin">Ligar ao Spotify</button>' : '');
+    } else {
+      h = HEAD + '<button class="what" data-a="spOpen" aria-label="Escolher playlist">' + art(on ? s.img : '') + '<span class="t"><b>' + (on && s.title ? esc(s.title) : 'Nada a tocar') + '</b><span>' +
+        (songErr ? esc(songErr) : !s ? 'A ligar…' : on && s.title ? esc(s.by) : 'Toca para escolher uma playlist') + '</span>' +
+        (on && s.title ? '<span class="dv">Em ' + esc(s.device) + '</span>' : '') + '</span></button>' +
+        '<div class="ctls">' + ctl('previous', 'Anterior', 'M6 5h2.500v14H6zM20 5v14L9.500 12z', '', !on) +
+        (on && s.playing ? ctl('pause', 'Pausa', 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', ' big') : ctl('play', 'Tocar', 'M8 4.500v15l12-7.500z', ' big', !s)) +
+        ctl('next', 'Seguinte', 'M15.500 5H18v14h-2.500zM4 5v14l10.500-7z', '', !on) + '</div>';
+    }
+    setHtml('spotify', h);
+  }
+  function songCmd(o) {
+    request('POST', '/api/spotify', o, function (err, d, code) {
+      if (code === 409) { openLists(); return; }
+      if (err) toast(err);
+      setTimeout(loadSong, 700);
+    });
+  }
+  function spBtn(c) {
+    // Sem nada ativo, "Tocar" precisa de saber onde
+    if (c === 'play' && song && !song.on) { openLists(); return; }
+    if (song && (c === 'play' || c === 'pause')) { song.playing = c === 'play'; song.left = 60000; renderSong(); }
+    songCmd({ cmd: c });
+  }
+  var pick = null, dev = '';
+  function openLists() {
+    pick = null;
+    sheet('<h3>Spotify</h3><p>A carregar…</p><button class="btn" data-a="close">Fechar</button>');
+    request('GET', '/api/spotify/lists', null, function (err, d) {
+      if ($('overlay').className !== '' || $('sheet').innerHTML.indexOf('A carregar…') < 0) return;
+      if (err) { sheet('<h3>Spotify</h3><p>' + esc(err) + '</p><button class="btn" data-a="close">Fechar</button>'); return; }
+      var i; pick = d; dev = d.devices.length ? d.devices[0].id : '';
+      for (i = 0; i < d.devices.length; i++) if (d.devices[i].on) dev = d.devices[i].id;
+      drawLists();
+    });
+  }
+  function drawLists() {
+    var h = '<h3>Spotify</h3>', i, d = pick.devices, l = pick.lists, top = $('sheet').scrollTop, act = false;
+    if (!d.length) h += '<p>Nenhum aparelho com o Spotify aberto. Abre a app no telemóvel, na coluna ou no tablet e tenta outra vez.</p>' +
+      '<div class="pair"><button class="btn" data-a="close">Fechar</button><button class="btn blue" data-a="spOpen">Tentar outra vez</button></div>';
+    else {
+      h += '<p class="hint" style="margin-bottom:10px">Onde tocar</p>';
+      for (i = 0; i < d.length; i++) { h += '<button class="chip' + (d[i].id === dev ? ' on' : '') + '" data-a="spDev" data-v="' + i + '" aria-pressed="' + (d[i].id === dev) + '">' + esc(d[i].name) + '</button>'; if (d[i].id === dev) act = d[i].on; }
+      if (!act) h += '<button class="btn" style="margin:6px 0 4px" data-a="spMove">Continuar a música aqui</button>';
+      h += '<p class="hint" style="margin:14px 0 4px">Playlists</p>';
+      for (i = 0; i < l.length; i++) h += '<button class="pl" data-a="spList" data-v="' + i + '">' + (l[i].img ? '<span class="art"><img src="' + esc(l[i].img) + '" alt=""></span>' : '<span class="art"></span>') + '<span>' + esc(l[i].name) + '</span></button>';
+      if (!l.length) h += '<p>Sem playlists nesta conta.</p>';
+      h += '<div style="height:16px"></div><button class="btn" data-a="close">Fechar</button>';
+    }
+    sheet(h); $('sheet').scrollTop = top;
+  }
+  function spLogin() {
+    if (!LOCAL) { toast('Faz isto no próprio tablet'); return; }
+    request('POST', '/api/spotify/login', {}, function (err, d) { if (err) toast(err); else location.href = d.url; });
+  }
+
   /* ---------- Definições ---------- */
   function field(id, label, val, extra) { return '<label for="f_' + id + '">' + label + '</label><input class="field" id="f_' + id + '" value="' + esc(val) + '" autocapitalize="off" autocorrect="off" ' + (extra || '') + '>'; }
   function openSettings() {
@@ -526,6 +632,8 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       field('foodToken', 'Chave (token)', '', 'type="password" autocomplete="off" placeholder="' + (S.food.ready ? 'Guardada. Escreve só para a mudar' : '32 caracteres') + '"') +
       field('foodIp', 'Endereço IP', S.food.ip, 'placeholder="192.168.1.…"') +
       (S.food.model ? '<p class="hint" style="margin-top:10px">Modelo: ' + esc(S.food.model) + '</p>' : '') +
+      '<h4>Spotify</h4>' + field('spId', 'Client ID', S.sp.id, 'placeholder="32 caracteres" autocomplete="off"') +
+      (S.sp.ready ? '<p class="hint" style="margin-top:10px">Conta ligada. Apaga o Client ID para desligar</p>' : '') +
       '<h4>Energia</h4>' + field('kwhPrice', 'Preço por kWh, em euros', String(s.kwhPrice).replace('.', ',')) +
       field('cycleDay', 'Dia em que começa o mês de faturação', s.cycleDay, 'type="number" min="1" max="31"') +
       '<h4>Ecrã</h4><button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
@@ -537,7 +645,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     s.kwhPrice = parseFloat($('f_kwhPrice').value.replace(',', '.')) || 0;
     s.cycleDay = Math.max(1, Math.min(31, parseInt($('f_cycleDay').value, 10) || 1));
     s.night = $('f_night').checked;
-    var o = { op: 'settings', set: s, vacIp: trim($('f_vacIp').value), vacToken: token, foodIp: trim($('f_foodIp').value), foodToken: ftoken,
+    var o = { op: 'settings', set: s, vacIp: trim($('f_vacIp').value), vacToken: token, foodIp: trim($('f_foodIp').value), foodToken: ftoken, spId: trim($('f_spId').value).toLowerCase(),
       tasks: $('f_tasks').value.split('\n').map(trim).filter(function (t) { if (!t || seen['$' + t]) return false; seen['$' + t] = 1; return true; }) };
     function send() {
       request('POST', '/api/op', o, function (err, d) {
@@ -583,7 +691,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     awakeUntil = Date.now() + 60000;
-    tick(); renderNotes(); sync(); loadVac(); loadFood();
+    tick(); renderNotes(); sync(); loadVac(); loadFood(); loadSong();
     if (Date.now() - wxAt > 1800000) loadWeather();
   }, false);
 
@@ -638,7 +746,10 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
   /* ---------- Toques ---------- */
   var A = {
-    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
+    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spLogin: spLogin,
+    spDev: function (v) { dev = pick.devices[+v].id; drawLists(); },
+    spMove: function () { closeSheet(); songCmd({ cmd: 'move', device: dev }); },
+    spList: function (v) { var u = pick.lists[+v].uri; closeSheet(); songCmd({ cmd: 'list', uri: u, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
     ok: function () { if (!onOk || onOk() !== false) closeSheet(); }
   };
   document.addEventListener('click', function (e) {
@@ -654,13 +765,18 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
   /* ---------- Arranque ---------- */
   load(); renderTasks(); renderNotes(); renderEnergy(); tick(); go(0);
-  loadWeather(); loadEnergy(); loadVac(); loadFood(); sync();
+  loadWeather(); loadEnergy(); loadVac(); loadFood(); loadSong(); sync();
+  if (/[?&]spotify=/.test(location.search)) {
+    toast(/spotify=ok/.test(location.search) ? 'Spotify ligado' : 'O Spotify não foi autorizado');
+    history.replaceState(null, '', '/');
+  }
   if (LOCAL && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js')['catch'](function () {});
   setInterval(sync, 5000);
   setInterval(tick, 1000);
   setInterval(renderNotes, 60000);
   setInterval(loadVac, 15000);
   setInterval(loadFood, 60000);
+  setInterval(songTick, 1000);
   setInterval(loadEnergy, 300000);
   setInterval(loadWeather, 1800000);
 })();

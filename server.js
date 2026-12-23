@@ -19,13 +19,14 @@ const DEF = {
   set: { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 },
   vac: { ip: '', token: '', did: 0 },
   food: { ip: '', token: '', did: 0, model: '' },
+  sp: { id: '', refresh: '' }, // Spotify
   fed: { day: '', n: 0, at: 0, unsure: false } // porções dadas hoje pelo hub
 };
 let db = JSON.parse(JSON.stringify(DEF));
 if (fs.existsSync(DATA)) {
   try {
     const d = JSON.parse(fs.readFileSync(DATA, 'utf8'));
-    db = Object.assign(db, d, { set: Object.assign(db.set, d.set), vac: Object.assign(db.vac, d.vac), food: Object.assign(db.food, d.food) });
+    db = Object.assign(db, d, { set: Object.assign(db.set, d.set), vac: Object.assign(db.vac, d.vac), food: Object.assign(db.food, d.food), sp: Object.assign(db.sp, d.sp) });
   } catch (e) {
     // Nunca apagar dados: guarda o ficheiro estragado ao lado e começa de novo
     fs.renameSync(DATA, DATA + '.estragado-' + Date.now());
@@ -51,7 +52,8 @@ function pub() {
   today();
   // As chaves dos aparelhos nunca saem do servidor
   return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token },
-    food: { ip: db.food.ip, ready: !!db.food.token, model: db.food.model }, fed: fedToday() };
+    food: { ip: db.food.ip, ready: !!db.food.token, model: db.food.model }, fed: fedToday(),
+    sp: { id: db.sp.id, ready: !!db.sp.refresh } };
 }
 
 const bad = m => Object.assign(new Error(m), { status: 400 });
@@ -85,6 +87,8 @@ const OPS = {
     const s = o.set || {}, c = db.set;
     const token = readToken(o.vacToken, 'do aspirador'), ip = readIp(o.vacIp, 'do aspirador');
     const fToken = readToken(o.foodToken, 'do dispensador'), fIp = readIp(o.foodIp, 'do dispensador');
+    const spId = o.spId === undefined ? db.sp.id : String(o.spId).trim().toLowerCase();
+    if (spId && !/^[0-9a-f]{32}$/.test(spId)) throw bad('O Client ID do Spotify tem 32 caracteres (0-9, a-f)');
     db.tasks = [...new Set((o.tasks || []).map(t => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
     db.set = {
       city: String(s.city || c.city).slice(0, 60), lat: clamp(s.lat, -90, 90, c.lat), lon: clamp(s.lon, -180, 180, c.lon),
@@ -94,6 +98,7 @@ const OPS = {
     db.vac.ip = ip;
     if (fToken && fToken !== db.food.token) Object.assign(db.food, { token: fToken, did: 0, model: '' });
     if (o.foodIp !== undefined) db.food.ip = fIp;
+    if (spId !== db.sp.id) { db.sp = { id: spId, refresh: '' }; spReset(); }
     vacuum.reset(); feeder.reset(); cache = null; foodCache = null;
   }
 };
@@ -265,6 +270,101 @@ async function feed() {
   } finally { feeding = false; foodCache = null; }
 }
 
+/* ---------- Spotify ---------- */
+const SP_API = process.env.HUB_SP_API || 'https://api.spotify.com/v1', SP_ACC = process.env.HUB_SP_ACC || 'https://accounts.spotify.com';
+// O Spotify só aceita http com este endereço exato, por isso a autorização faz-se no próprio tablet
+const SP_BACK = 'http://127.0.0.1:' + PORT + '/spotify';
+const SP_SCOPE = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
+let spLogin = null, spToken = null, spRefresh = null, spCache = null, spWait = 0;
+function spReset() { spToken = null; spRefresh = null; spCache = null; }
+async function spFetch(url, opt) {
+  try { return await fetch(url, Object.assign({ signal: AbortSignal.timeout(12000) }, opt)); }
+  catch (e) { throw new Error('Sem ligação ao Spotify'); }
+}
+function spStart(host) {
+  if (!db.sp.id) throw bad('Falta o Client ID');
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) throw bad('Faz isto no próprio tablet');
+  spLogin = { state: crypto.randomBytes(16).toString('hex'), verifier: crypto.randomBytes(48).toString('base64url'), host, id: db.sp.id };
+  return SP_ACC + '/authorize?' + new URLSearchParams({
+    client_id: db.sp.id, response_type: 'code', redirect_uri: SP_BACK, scope: SP_SCOPE, state: spLogin.state,
+    code_challenge_method: 'S256', code_challenge: crypto.createHash('sha256').update(spLogin.verifier).digest('base64url')
+  });
+}
+async function spTokens(form) {
+  const id = db.sp.id;
+  const r = await spFetch(SP_ACC + '/api/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: id }, form)) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) {
+    // Autorização expirada ou retirada
+    if (d.error === 'invalid_grant' && form.grant_type === 'refresh_token' && db.sp.refresh === form.refresh_token) { db.sp.refresh = ''; save(); }
+    throw new Error(d.error === 'invalid_grant' ? 'Volta a ligar o Spotify' : 'O Spotify recusou a ligação');
+  }
+  if (id !== db.sp.id) throw new Error('Volta a ligar o Spotify'); // o Client ID mudou entretanto
+  if (d.refresh_token) { db.sp.refresh = d.refresh_token; save(); }
+  spToken = { v: d.access_token, until: Date.now() + (d.expires_in - 60) * 1000 };
+}
+async function spBack(q) {
+  const l = spLogin;
+  if (!l || q.get('state') !== l.state) return null;
+  spLogin = null;
+  try {
+    if (!q.get('code') || l.id !== db.sp.id) throw new Error('recusado');
+    await spTokens({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: SP_BACK, code_verifier: l.verifier });
+    spCache = null;
+    return 'http://' + l.host + '/?spotify=ok';
+  } catch (e) { return 'http://' + l.host + '/?spotify=erro'; }
+}
+async function sp(method, url, body, again) {
+  if (Date.now() < spWait) throw new Error('O Spotify pediu para esperar um pouco');
+  if (!db.sp.refresh) throw bad('Por ligar');
+  if (!spToken || Date.now() > spToken.until) {
+    // Uma renovação de cada vez: o Spotify pode trocar a chave a cada uma
+    if (!spRefresh) { const p = spRefresh = spTokens({ grant_type: 'refresh_token', refresh_token: db.sp.refresh }).finally(() => { if (spRefresh === p) spRefresh = null; }); }
+    await spRefresh;
+  }
+  const r = await spFetch(SP_API + url, { method, headers: { Authorization: 'Bearer ' + spToken.v, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401 && !again) { spToken = null; return sp(method, url, body, true); }
+  if (r.status === 429) { spWait = Date.now() + Math.max(5, +r.headers.get('retry-after') || 30) * 1000; throw new Error('O Spotify pediu para esperar um pouco'); }
+  const d = await r.json().catch(() => null);
+  if (r.ok) return d;
+  const why = (d && d.error && d.error.reason) || '';
+  if (r.status === 404 && /\/me\/player/.test(url)) throw Object.assign(new Error('Nenhum aparelho com o Spotify aberto'), { status: 409 });
+  if (r.status === 403) throw new Error(why === 'PREMIUM_REQUIRED' ? 'É preciso Spotify Premium' : url === '/me/player?additional_types=episode' ? 'Esta conta não está autorizada na app do Spotify' : 'O Spotify não permite isso agora');
+  throw new Error('O Spotify respondeu ' + r.status);
+}
+const pic = (a, w) => { a = (a || []).filter(i => /^https:\/\//.test(i.url)); return (a.filter(i => i.width >= w).pop() || a[0] || { url: '' }).url; };
+async function spNow() {
+  if (spCache && Date.now() - spCache.at < 4000) return spCache.v;
+  const d = await sp('GET', '/me/player?additional_types=episode'), v = { on: !!(d && d.device), playing: false };
+  if (v.on) {
+    const i = d.item;
+    v.playing = !!d.is_playing; v.device = d.device.name || '';
+    v.title = i ? i.name : d.currently_playing_type === 'ad' ? 'Anúncio' : '';
+    v.by = i ? (i.artists || []).map(a => a.name).join(', ') || (i.show && i.show.name) || '' : '';
+    v.img = i ? pic((i.album || i.show || i).images, 200) : '';
+    v.left = i && d.is_playing ? Math.max(0, i.duration_ms - d.progress_ms) : 0;
+  }
+  spCache = { at: Date.now(), v };
+  return v;
+}
+async function spLists() {
+  const [d, l] = await Promise.all([sp('GET', '/me/player/devices'), sp('GET', '/me/playlists?limit=50')]);
+  return {
+    devices: ((d && d.devices) || []).filter(x => x.id && !x.is_restricted).map(x => ({ id: x.id, name: x.name, on: x.is_active })),
+    lists: ((l && l.items) || []).filter(Boolean).map(x => ({ uri: x.uri, name: x.name, img: pic(x.images, 60) }))
+  };
+}
+async function spCmd(o) {
+  const dev = o.device ? String(o.device) : '';
+  if (o.cmd === 'play') await sp('PUT', '/me/player/play');
+  else if (o.cmd === 'pause') await sp('PUT', '/me/player/pause');
+  else if (o.cmd === 'next' || o.cmd === 'previous') await sp('POST', '/me/player/' + o.cmd);
+  else if (o.cmd === 'move' && dev) await sp('PUT', '/me/player', { device_ids: [dev], play: true });
+  else if (o.cmd === 'list' && dev && /^spotify:[\w:]+$/.test(o.uri)) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { context_uri: o.uri });
+  else throw bad('Pedido desconhecido');
+  spCache = null;
+}
+
 /* ---------- Atualizações (GitHub) ---------- */
 const here = f => path.join(__dirname, f);
 const VERSION = JSON.parse(fs.readFileSync(here('versao.json'), 'utf8')).versao;
@@ -365,6 +465,17 @@ async function route(req, res) {
       if (req.method === 'GET') return json(200, await foodStatus());
       if (req.method === 'POST') { await feed(); return json(200, pub()); }
     }
+    if (req.method === 'GET' && url === '/spotify') {
+      const to = await spBack(new URL(req.url, 'http://x').searchParams);
+      if (!to) return json(400, { error: 'Pedido expirado. Volta ao hub e tenta outra vez' });
+      res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); return res.end();
+    }
+    if (url === '/api/spotify') {
+      if (req.method === 'GET') return json(200, await spNow());
+      if (req.method === 'POST') { await spCmd(await readBody(req)); return json(200, {}); }
+    }
+    if (req.method === 'GET' && url === '/api/spotify/lists') return json(200, await spLists());
+    if (req.method === 'POST' && url === '/api/spotify/login') return json(200, { url: spStart(req.headers.host) });
     json(404, { error: 'Não encontrado' });
   } catch (e) { if (!res.headersSent) json(e.status || 502, { error: e.message }); }
 }
