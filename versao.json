@@ -1,0 +1,12 @@
+{
+ "versao": 2,
+ "notas": "Botão para atualizar o hub.",
+ "ficheiros": {
+  "server.js": "4628b63c62ee05de727e775c5e8e0d8baab4e3f843debcd7be764ae532f0d918",
+  "index.html": "057ae6eb8b6efdf6aecd164f171669ddda1d6703e5c14794d68d8a41efabae77",
+  "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
+  "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
+  "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",
+  "arrancar.sh": "f0939012f1654b859cb34c3405b75fc514b9c8680b4a5bb99f5a78f998ac2c7e"
+ }
+}

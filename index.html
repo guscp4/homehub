@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Casa">
+<title>Casa</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<!-- Hub para o tablet. Entregue por server.js, que guarda os dados e fala com o aspirador. -->
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(0,0,0,0)}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:#1d1d1f;font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none}
+button,input,textarea{font-family:inherit;color:inherit}
+input,textarea{-webkit-user-select:text;user-select:text}
+button{border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:left}
+button:focus{outline:none}
+.kb button:focus{outline:3px solid #0071e3;outline-offset:2px}
+svg{display:block}
+.grey{color:#6e6e73}
+.hidden{display:none!important}
+
+/* Ecrãs */
+#view{position:absolute;top:0;left:0;right:0;bottom:44px;overflow:hidden;touch-action:pan-y}
+#track{display:flex;width:200%;height:100%;transition:transform .38s cubic-bezier(.25,.8,.3,1);will-change:transform}
+#track.drag{transition:none}
+.screen{width:50%;height:100%;padding:24px 24px 6px;display:flex}
+.col{display:flex;flex-direction:column;flex:1 1 0%;min-width:0;margin-left:20px}
+.block{background:#f5f5f7;border-radius:28px;padding:26px 28px;min-width:0}
+.block h2{font-size:22px;font-weight:600;letter-spacing:-.3px;margin:0}
+.head{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+
+/* Rodapé */
+#foot{position:absolute;left:0;right:0;bottom:0;height:44px;text-align:center}
+.dot{display:inline-block;width:32px;height:44px;vertical-align:top}
+.dot i{display:block;width:8px;height:8px;border-radius:4px;background:#c7c7cc;margin:0 auto}
+.dot.on i{background:#1d1d1f}
+#off{position:absolute;left:28px;top:0;line-height:44px;font-size:15px;color:#c4001a}
+#gear{position:absolute;right:20px;top:0;width:44px;height:44px;color:#86868b}
+#gear svg{margin:0 auto}
+
+/* Dia, hora e tempo */
+#now{flex:1.15 1 0%;display:flex;flex-direction:column;justify-content:space-between;padding:32px 34px}
+#date{font-size:28px;font-weight:600;letter-spacing:-.4px}
+#clock{font-size:148px;font-weight:600;line-height:1;letter-spacing:-3px;margin:4px 0 0 -6px;white-space:nowrap}
+#wxNow{display:flex;align-items:center}
+#wxNow .t{font-size:54px;font-weight:500;letter-spacing:-2px;line-height:1;margin:0 18px 0 14px}
+#wxNow .d{font-size:18px;line-height:1.35}
+#fc{display:flex;margin-top:26px}
+.day{flex:1 1 0%;text-align:center;font-size:16px}
+.day svg{margin:8px auto}
+.day b{font-weight:600}
+
+/* Tarefas */
+#tasks{margin-bottom:20px;flex:0 0 auto;padding-bottom:14px}
+.task{display:flex;align-items:center;width:100%;min-height:72px}
+.task .ic{width:32px;margin-right:16px;flex:0 0 auto}
+.task .tx{flex:1 1 0%;min-width:0;font-size:22px;letter-spacing:-.3px}
+.task .tx small{display:block;font-size:16px;letter-spacing:0;color:#248a3d;margin-top:2px}
+.ck{width:40px;height:40px;border-radius:20px;border:2px solid #aeaeb2;flex:0 0 auto;margin-left:12px;color:transparent}
+.task.done .ck{background:#34c759;border-color:#34c759;color:#fff}
+.ck svg{margin:6px}
+
+/* Recados */
+#notes{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
+.add{width:44px;height:44px;border-radius:22px;background:#0071e3;color:#fff}
+.add svg{margin:0 auto}
+.scroll{overflow-y:auto;-webkit-overflow-scrolling:touch}
+#noteList{flex:1 1 0%;min-height:0;margin-top:12px;padding-bottom:20px}
+.note{display:block;width:100%;background:#fff;border-radius:16px;padding:14px 18px;margin-bottom:10px;font-size:20px;line-height:1.35;word-wrap:break-word;overflow-wrap:break-word}
+.note small{display:block;font-size:15px;color:#6e6e73;margin-top:3px}
+.empty{font-size:18px;color:#6e6e73;margin:8px 0}
+
+/* Energia */
+#energy{flex:1.5 1 0%;display:flex;flex-direction:column}
+.status{font-size:15px;color:#6e6e73}
+.status.err{color:#c4001a}
+.nums{display:flex;align-items:flex-end;margin-top:14px}
+.nums>div{margin-right:30px;white-space:nowrap;font-size:17px;color:#6e6e73}
+.nums>div:last-child{margin-right:0}
+.nums b{display:block;color:#1d1d1f;font-size:40px;font-weight:600;letter-spacing:-1.2px;line-height:1.15;white-space:nowrap}
+.nums .main b{font-size:68px;letter-spacing:-3px;line-height:1.05}
+.nums b span{font-size:.42em;font-weight:500;letter-spacing:0;margin-left:9px}
+#bars{flex:1 1 0%;display:flex;min-height:150px;margin:24px 0 20px}
+.bar{flex:1 1 0%;display:flex;flex-direction:column;text-align:center;font-size:16px;color:#6e6e73}
+.bar .area{flex:1 1 0%;position:relative}
+.bar .fill{position:absolute;left:20%;right:20%;bottom:0;background:#c7c7cc;border-radius:8px}
+.bar .val{position:absolute;left:0;right:0;padding-bottom:6px}
+.bar .lb{padding-top:10px}
+.bar.on .fill{background:#34c759}
+.bar.on{color:#1d1d1f;font-weight:600}
+.foot-line{font-size:17px;color:#6e6e73;border-top:1px solid #dcdce0;padding-top:18px}
+.foot-line b{color:#1d1d1f;font-weight:600}
+
+/* Xiaomi */
+#xiaomi{flex:1 1 0%;margin-left:20px;display:flex;flex-direction:column}
+#robot{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#robot b{font-size:30px;font-weight:600;letter-spacing:-.6px;margin-top:22px}
+#robot span{font-size:18px;color:#6e6e73;margin-top:4px}
+.btn{display:block;width:100%;min-height:54px;border-radius:27px;background:#e3e3e8;font-size:19px;font-weight:500;text-align:center;padding:0 14px}
+.btn.blue{background:#0071e3;color:#fff}
+.btn.red{background:#fff;color:#c4001a}
+.btn:active,.add:active{opacity:.65}
+.btn[disabled]{opacity:.4}
+.pair{display:flex;margin-top:10px}
+.pair .btn+.btn{margin-left:10px}
+
+/* Janelas */
+#overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.32);z-index:10;padding:36px 20px}
+#sheet{background:#fff;border-radius:28px;padding:28px;max-width:560px;max-height:100%;margin:0 auto}
+#sheet h3{font-size:26px;font-weight:600;letter-spacing:-.5px;margin:0 0 16px}
+#sheet p{font-size:20px;line-height:1.4;margin:0 0 20px;white-space:pre-wrap;word-wrap:break-word}
+#sheet label{display:block;font-size:16px;margin:16px 0 6px}
+#sheet .hint{font-size:16px;color:#6e6e73;margin:0}
+.field{display:block;width:100%;border:1px solid #c7c7cc;border-radius:14px;background:#fff;font-size:20px;padding:13px 16px;margin:0;-webkit-appearance:none}
+.field:focus{outline:none;border-color:#0071e3}
+textarea.field{resize:none;height:120px;line-height:1.35}
+#sheet .check{display:flex;align-items:center;justify-content:space-between}
+.check input{width:26px;height:26px}
+h4{font-size:19px;font-weight:600;margin:28px 0 0}
+#toast{position:fixed;left:0;right:0;top:24px;text-align:center;z-index:20;pointer-events:none;opacity:0;transition:opacity .25s}
+#toast span{display:inline-block;background:#1d1d1f;color:#fff;border-radius:22px;padding:12px 22px;font-size:17px}
+#toast.show{opacity:1}
+#night{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity 1s}
+.night #night{opacity:.72}
+
+/* Safari com barras visíveis: menos altura */
+@media (max-height:700px){
+  #clock{font-size:120px}
+  .task{min-height:60px}
+  .block{padding-top:18px}
+  #now{padding-top:24px;padding-bottom:24px}
+  .nums .main b{font-size:62px}
+}
+/* Se alguém rodar o iPad, os blocos empilham em vez de encolher */
+@media (orientation:portrait){
+  .screen{flex-direction:column}
+  .col{margin:20px 0 0}
+  #xiaomi{margin:20px 0 0}
+  #now{flex:0 0 auto}
+  #fc{margin-top:20px}
+}
+@media (prefers-reduced-motion:reduce){#track,#toast,#night{transition:none}}
+</style>
+</head>
+<body>
+<div id="view"><div id="track">
+  <section class="screen" aria-label="Início">
+    <div class="block" id="now">
+      <div><div id="date"></div><div id="clock"></div></div>
+      <div><div id="wxNow"><span class="grey">A carregar o tempo…</span></div><div id="fc"></div></div>
+    </div>
+    <div class="col">
+      <div class="block" id="tasks"><div class="head"><h2>Tarefas</h2></div><div id="taskList"></div></div>
+      <div class="block" id="notes">
+        <div class="head"><h2>Recados</h2><button class="add" data-a="newNote" aria-label="Novo recado"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 3v16M3 11h16"/></svg></button></div>
+        <div class="scroll" id="noteList"></div>
+      </div>
+    </div>
+  </section>
+  <section class="screen" aria-label="Energia e Xiaomi">
+    <div class="block" id="energy">
+      <div class="head"><h2>Energia</h2><span class="status" id="enStatus"></span></div>
+      <div class="nums" id="enNums"></div>
+      <div id="bars"></div>
+      <div class="foot-line" id="enFoot"></div>
+    </div>
+    <div class="block" id="xiaomi">
+      <div class="head"><h2>Xiaomi</h2><span class="status" id="vacStatus"></span></div>
+      <div id="robot"></div>
+      <div id="vacBtns"></div>
+    </div>
+  </section>
+</div></div>
+<div id="foot">
+  <span id="off" class="hidden">Servidor parado. Abre o Termux</span>
+  <button class="dot on" data-a="go" data-v="0" aria-label="Ecrã 1"><i></i></button><button class="dot" data-a="go" data-v="1" aria-label="Ecrã 2"><i></i></button>
+  <button id="gear" data-a="settings" aria-label="Definições"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg></button>
+</div>
+<div id="overlay" class="hidden"><div id="sheet" class="scroll" role="dialog"></div></div>
+<div id="toast" role="status"><span></span></div>
+<div id="night"></div>
+
+<script>
+(function () {
+  'use strict';
+  var V = 2; // versão, preenchida por construir.py
+  var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var KEY = 'hub.copia', QKEY = 'hub.fila';
+  // O dia das tarefas só muda às 4h: um comprimido da noite tomado à 00:30 ainda conta para a véspera.
+  var DAY_START = 4;
+  var S, page = 0, weather = null, awakeUntil = 0;
+  var energy = null, power = null, vac = null, vacErr = '';
+  var Q = [], busy = false, ver = 0, offline = false;
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function trim(s) { return String(s).replace(/^\s+|\s+$/g, ''); }
+  function key(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function hhmm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function num(n, d) { return n.toFixed(d).replace('.', ','); }
+
+  /* ---------- Dados guardados ---------- */
+  function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function load() {
+    var def = { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 };
+    S = read(KEY) || { tasks: ['Comprimido da manhã', 'Comprimido da noite'], done: { day: '', items: {} }, notes: [], set: def, vac: { ip: '', ready: false } };
+    Q = read(QKEY) || [];
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(QKEY, JSON.stringify(Q)); } catch (e) {} }
+
+  /* ---------- Sincronização ----------
+     Cada alteração aparece logo e entra numa fila. Se o servidor estiver parado, segue quando ele voltar. */
+  function op(o) { Q.push(o); ver++; save(); flush(); }
+  function setOffline(v) { offline = v; $('off').className = v ? '' : 'hidden'; }
+  function adopt(d) {
+    var city = S.set.lat + ',' + S.set.lon, was = S.vac.ready;
+    S = d; save(); setOffline(false); checkVersion(); renderTasks(); renderNotes(); renderEnergy(); tick();
+    if (city !== S.set.lat + ',' + S.set.lon) loadWeather();
+    if (was !== S.vac.ready) loadVac();
+  }
+  // O servidor já tem outra versão: recarrega, uma vez por versão, quando não houver uma janela aberta
+  function checkVersion() {
+    if (S.v === V || $('overlay').className === '') return;
+    try { if (sessionStorage.getItem('hub.v') === String(S.v)) return; sessionStorage.setItem('hub.v', S.v); } catch (e) { return; }
+    location.reload();
+  }
+  function flush() {
+    if (busy || !Q.length) return;
+    busy = true;
+    request('POST', '/api/op', Q[0], function (err, d, code) {
+      busy = false;
+      // Sem resposta, tenta mais tarde. Recusado pelo servidor, não adianta repetir.
+      if (err && code !== 400) { setOffline(true); return; }
+      Q.shift(); save();
+      if (err) toast(err);
+      if (Q.length) flush(); else if (d) adopt(d);
+    });
+  }
+  function sync() {
+    if (Q.length) { flush(); return; }
+    var v = ver;
+    request('GET', '/api/state', null, function (err, d) {
+      if (err) setOffline(true); else if (v === ver) adopt(d);
+    });
+  }
+  var tt;
+  function toast(m) {
+    $('toast').firstChild.innerHTML = esc(m); $('toast').className = 'show';
+    clearTimeout(tt); tt = setTimeout(function () { $('toast').className = ''; }, 2600);
+  }
+
+  /* ---------- Ícones ---------- */
+  var CLOUD = '<path d="M12 33a8 8 0 0 1 0-16 11 11 0 0 1 21-1.500A9 9 0 0 1 34 33z" fill="#aeb4bf"/>';
+  var SUN = '<circle cx="24" cy="24" r="9" fill="#ff9f0a"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10.600 10.600l3.500 3.500M33.900 33.900l3.500 3.500M10.600 37.400l3.500-3.500M33.900 14.100l3.500-3.500" stroke="#ff9f0a" stroke-width="3" stroke-linecap="round"/>';
+  var MOON = '<path d="M38 28.500A16 16 0 1 1 20 9a13 13 0 0 0 18 19.500z" fill="#5e5ce6"/>';
+  function drops(c) { return '<path d="M15 37l-2 5M24 37l-2 5M33 37l-2 5" stroke="' + c + '" stroke-width="3" stroke-linecap="round"/>'; }
+  var ICON = {
+    sun: SUN, moon: MOON, cloud: CLOUD,
+    part: '<circle cx="32" cy="16" r="8" fill="#ff9f0a"/>' + CLOUD,
+    rain: CLOUD + drops('#0a84ff'),
+    snow: CLOUD + '<g fill="#64b5f6"><circle cx="14" cy="40" r="2.500"/><circle cx="23" cy="40" r="2.500"/><circle cx="32" cy="40" r="2.500"/></g>',
+    storm: CLOUD + '<path d="M25 30l-6 9h5l-2 7 8-10h-5l3-6z" fill="#ff9f0a"/>',
+    fog: '<path d="M8 16h32M12 24h28M8 32h32" stroke="#aeb4bf" stroke-width="4" stroke-linecap="round"/>'
+  };
+  function icon(n, s) { return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 48 48" fill="none" aria-hidden="true">' + ICON[n] + '</svg>'; }
+  var TICK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5 9-11"/></svg>';
+
+  /* ---------- Relógio ---------- */
+  function setHtml(id, h) { var e = $(id); if (e._h !== h) { e.innerHTML = h; e._h = h; } }
+  function tick() {
+    var d = new Date(), h = d.getHours();
+    setHtml('clock', hhmm(d));
+    setHtml('date', DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()]);
+    if (S.done.day !== taskDay()) renderTasks();
+    document.body.className = document.body.className.replace(/ ?night/, '') + (S.set.night && (h >= 23 || h < 7) && Date.now() > awakeUntil ? ' night' : '');
+  }
+
+  /* ---------- Tarefas ---------- */
+  function taskDay() { var d = new Date(); d.setHours(d.getHours() - DAY_START); return key(d); }
+  function renderTasks() {
+    var i, t, at, h = '';
+    if (S.done.day !== taskDay()) { S.done = { day: taskDay(), items: {} }; save(); }
+    for (i = 0; i < S.tasks.length; i++) {
+      t = S.tasks[i]; at = S.done.items[t];
+      h += '<button class="task' + (at ? ' done' : '') + '" data-a="task" data-v="' + i + '" aria-pressed="' + !!at + '">' +
+        (/manh/i.test(t) ? '<span class="ic">' + icon('sun', 32) + '</span>' : /noite/i.test(t) ? '<span class="ic">' + icon('moon', 32) + '</span>' : '') +
+        '<span class="tx">' + esc(t) + (at ? '<small>Feito às ' + esc(at) + '</small>' : '') + '</span><span class="ck">' + TICK + '</span></button>';
+    }
+    setHtml('taskList', h || '<div class="empty">Sem tarefas.</div>');
+  }
+  function toggleTask(i) {
+    renderTasks();
+    var t = S.tasks[i];
+    if (!t) return;
+    if (S.done.items[t]) {
+      // Confirmar evita que um toque acidental leve alguém a repetir o comprimido
+      sheet('<h3>Desmarcar?</h3><p>' + esc(t) + ' foi marcado às ' + esc(S.done.items[t]) + '.</p>' + pair('Desmarcar', 'red'), function () {
+        delete S.done.items[t]; op({ op: 'task', name: t, on: false, day: S.done.day }); renderTasks();
+      });
+      return;
+    }
+    S.done.items[t] = hhmm(new Date()); op({ op: 'task', name: t, on: true, at: S.done.items[t], day: S.done.day }); renderTasks();
+  }
+
+  /* ---------- Recados ---------- */
+  function when(ts) {
+    var d = new Date(ts), y = new Date(); y.setDate(y.getDate() - 1);
+    return (key(d) === key(new Date()) ? 'Hoje' : key(d) === key(y) ? 'Ontem' : d.getDate() + ' de ' + MESES[d.getMonth()]) + ', ' + hhmm(d);
+  }
+  function renderNotes() {
+    var h = '', i, n;
+    for (i = S.notes.length - 1; i >= 0; i--) {
+      n = S.notes[i];
+      h += '<button class="note" data-a="note" data-v="' + esc(n.id) + '">' + esc(n.text).replace(/\n/g, '<br>') + '<small>' + when(n.at) + '</small></button>';
+    }
+    setHtml('noteList', h || '<div class="empty">Sem recados.</div>');
+  }
+  function newNote() {
+    sheet('<h3>Novo recado</h3><textarea class="field" id="noteText" maxlength="300" aria-label="Recado"></textarea><div style="height:16px"></div>' + pair('Guardar', 'blue'), function () {
+      var t = trim($('noteText').value);
+      if (!t) return false;
+      var n = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 7), text: t, at: Date.now() };
+      S.notes.push(n); op({ op: 'addNote', id: n.id, text: n.text, at: n.at }); renderNotes();
+    });
+    $('noteText').focus();
+  }
+  function openNote(id) {
+    for (var i = 0; i < S.notes.length; i++) if (S.notes[i].id === id) {
+      sheet('<h3>Recado</h3><p>' + esc(S.notes[i].text) + '</p>' + pair('Apagar', 'red'), function () {
+        S.notes = S.notes.filter(function (n) { return n.id !== id; }); op({ op: 'delNote', id: id }); renderNotes();
+      });
+      return;
+    }
+  }
+
+  /* ---------- Janelas ---------- */
+  var onOk = null;
+  function pair(ok, cls) { return '<div class="pair"><button class="btn" data-a="close">Cancelar</button><button class="btn ' + cls + '" data-a="ok"' + (cls === 'red' ? ' style="background:#fdecee"' : '') + '>' + ok + '</button></div>'; }
+  function sheet(h, ok) { $('sheet').innerHTML = h; onOk = ok; $('overlay').className = ''; $('sheet').scrollTop = 0; }
+  function closeSheet() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $('overlay').className = 'hidden'; $('sheet').innerHTML = ''; onOk = null; window.scrollTo(0, 0);
+  }
+
+  /* ---------- Pedidos ---------- */
+  function request(method, url, body, cb) {
+    var x = new XMLHttpRequest();
+    x.open(method, url, true); x.timeout = 15000;
+    if (method === 'POST') { x.setRequestHeader('Content-Type', 'application/json'); x.setRequestHeader('X-Hub', '1'); }
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      var d = null;
+      try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status >= 200 && x.status < 300 && d) cb(null, d, x.status);
+      else cb(x.status === 0 ? 'Servidor parado' : (d && d.error) || 'Erro ' + x.status, null, x.status);
+    };
+    x.send(body ? JSON.stringify(body) : null);
+  }
+
+  /* ---------- Tempo (Open-Meteo) ---------- */
+  function wx(c, night) {
+    if (c === 0) return [night ? 'moon' : 'sun', 'Céu limpo'];
+    if (c <= 2) return [night ? 'cloud' : 'part', c === 1 ? 'Pouco nublado' : 'Parcialmente nublado'];
+    if (c === 3) return ['cloud', 'Nublado'];
+    if (c === 45 || c === 48) return ['fog', 'Nevoeiro'];
+    if (c <= 57) return ['rain', 'Chuvisco'];
+    if (c <= 67) return ['rain', 'Chuva'];
+    if (c <= 77 || c === 85 || c === 86) return ['snow', 'Neve'];
+    if (c <= 82) return ['rain', 'Aguaceiros'];
+    return ['storm', 'Trovoada'];
+  }
+  function loadWeather() {
+    request('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + S.set.lat + '&longitude=' + S.set.lon +
+      '&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6', null, function (err, d) {
+      if (!err && d && d.current) weather = d;
+      else if (!weather) { setHtml('wxNow', '<span class="grey">Sem dados do tempo</span>'); setHtml('fc', ''); return; }
+      renderWeather();
+    });
+  }
+  function renderWeather() {
+    var c = weather.current, w = wx(c.weather_code, c.is_day === 0), D = weather.daily, h = '', i, p;
+    setHtml('wxNow', icon(w[0], 64) + '<div class="t">' + Math.round(c.temperature_2m) + '°</div><div class="d">' + w[1] + '<br><span class="grey">' + esc(S.set.city) + '</span></div>');
+    for (i = 1; i < D.time.length; i++) {
+      p = D.time[i].split('-');
+      h += '<div class="day"><span class="grey">' + DC[new Date(+p[0], p[1] - 1, +p[2]).getDay()] + '</span>' + icon(wx(D.weather_code[i])[0], 34) +
+        '<b>' + Math.round(D.temperature_2m_max[i]) + '°</b> <span class="grey">' + Math.round(D.temperature_2m_min[i]) + '°</span></div>';
+    }
+    setHtml('fc', h);
+  }
+
+  /* ---------- Energia ---------- */
+  function lastDays() { var a = [], i, d; for (i = 6; i >= 0; i--) { d = new Date(); d.setDate(d.getDate() - i); a.push({ day: key(d), wd: d.getDay(), kwh: null }); } return a; }
+  // Ainda sem leitor de consumo: valores de exemplo, assinalados como tal no bloco
+  function loadEnergy() {
+    var days = lastDays(), ex = [9.8, 11.2, 8.7, 12.4, 10.1, 13.6, 7.9], i;
+    for (i = 0; i < 7; i++) days[i].kwh = ex[i];
+    energy = days; power = 420; renderEnergy();
+  }
+  // Dias do período de faturação atual, que começa no dia S.set.cycleDay de cada mês
+  function cycleDays() {
+    var n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    function start(mm) { return new Date(y, mm, Math.min(S.set.cycleDay, new Date(y, mm + 1, 0).getDate())); }
+    if (n < start(m)) m--;
+    return Math.round((start(m + 1) - start(m)) / 86400000);
+  }
+  // Média dos dias completos (hoje ainda vai a meio) vezes os dias do período
+  function monthCost(e) {
+    var sum = 0, n = 0, i;
+    for (i = 0; i < 6; i++) if (e[i].kwh !== null) { sum += e[i].kwh; n++; }
+    return n && S.set.kwhPrice > 0 ? sum / n * cycleDays() * S.set.kwhPrice : null;
+  }
+  function renderEnergy() {
+    var e = energy || lastDays(), max = 0, week = 0, i, h = '', p, v, mc = monthCost(e);
+    for (i = 0; i < 7; i++) if (e[i].kwh !== null) { week += e[i].kwh; max = Math.max(max, e[i].kwh); }
+    setHtml('enStatus', 'Dados de exemplo');
+    setHtml('enNums', '<div class="main"><b>' + (e[6].kwh === null ? '–' : num(e[6].kwh, 1)) + '<span>kWh</span></b>Hoje</div>' +
+      (power === null ? '' : '<div><b>' + Math.round(power) + '<span>W</span></b>Agora</div>') +
+      '<div><b>' + (mc === null ? '–' : num(mc, 0)) + '<span>€</span></b>Estimativa mensal</div>');
+    for (i = 0; i < 7; i++) {
+      v = e[i].kwh; p = v === null || !max ? 0 : Math.max(2, v / max * 82);
+      h += '<div class="bar' + (i === 6 ? ' on' : '') + '"><div class="area"><div class="fill" style="height:' + p + '%"></div><div class="val" style="bottom:' + p + '%">' + (v === null ? '–' : num(v, 1)) + '</div></div><div class="lb">' + (i === 6 ? 'Hoje' : DC[e[i].wd]) + '</div></div>';
+    }
+    setHtml('bars', h);
+    setHtml('enFoot', 'Últimos 7 dias: <b>' + num(week, 1) + ' kWh</b>' + (S.set.kwhPrice > 0 ? ', cerca de <b>' + num(week * S.set.kwhPrice, 2) + ' €</b> a ' + String(S.set.kwhPrice).replace('.', ',') + ' €/kWh' : ''));
+  }
+
+  /* ---------- Xiaomi ---------- */
+  var VS = { cleaning: 'A limpar', docked: 'Na base', returning: 'A voltar à base', idle: 'Parado', paused: 'Em pausa', error: 'Precisa de ajuda', updating: 'A atualizar', unavailable: 'Desligado', unknown: 'Desconhecido' };
+  function loadVac() {
+    if (!S.vac.ready) { vac = null; vacErr = ''; renderVac(); return; }
+    request('GET', '/api/vac', null, function (err, d) { vacErr = err || ''; vac = d; renderVac(); });
+  }
+  function renderVac() {
+    var st = vac ? vac.state : '', on = st === 'cleaning' || st === 'returning', off = vac ? '' : ' disabled';
+    var led = st === 'cleaning' ? '#34c759' : st === 'error' ? '#ff3b30' : '#c7c7cc';
+    $('vacStatus').className = 'status' + (vacErr ? ' err' : ''); setHtml('vacStatus', esc(vacErr));
+    setHtml('robot', '<svg width="190" height="190" viewBox="0 0 190 190" aria-hidden="true"><circle cx="95" cy="95" r="90" fill="#fff" stroke="#dcdce0" stroke-width="2"/><path d="M22 72a77 77 0 0 1 146 0" fill="none" stroke="#e3e3e8" stroke-width="3"/><circle cx="95" cy="84" r="27" fill="#f5f5f7" stroke="#dcdce0" stroke-width="2"/><circle cx="95" cy="84" r="13" fill="#e3e3e8"/><rect x="83" y="134" width="24" height="7" rx="3.500" fill="' + led + '"/></svg>' +
+      '<b>' + (vac ? VS[st] || VS.unknown : S.vac.ready ? (vacErr ? 'Sem ligação' : 'A ligar…') : 'Por ligar') + '</b><span>' +
+      (vac ? 'Aspirador, bateria ' + Math.round(vac.battery) + '%' + (vac.error ? ', erro ' + vac.error : '') : S.vac.ready ? 'Aspirador' : 'Junta a chave do aspirador nas definições') + '</span>');
+    setHtml('vacBtns', (on ? '<button class="btn blue" data-a="vac" data-v="pause"' + off + '>Pausa</button>' : '<button class="btn blue" data-a="vac" data-v="start"' + off + '>' + (st === 'paused' ? 'Continuar' : 'Limpar') + '</button>') +
+      '<div class="pair"><button class="btn" data-a="vac" data-v="return_to_base"' + off + '>Ir para a base</button><button class="btn" data-a="vac" data-v="locate"' + off + '>Localizar</button></div>');
+  }
+  function vacCmd(c) {
+    request('POST', '/api/vac', { cmd: c }, function (err) {
+      if (err) toast('O aspirador não recebeu o pedido: ' + err);
+      else { toast('Pedido enviado'); setTimeout(loadVac, 2000); }
+    });
+  }
+
+  /* ---------- Definições ---------- */
+  function field(id, label, val, extra) { return '<label for="f_' + id + '">' + label + '</label><input class="field" id="f_' + id + '" value="' + esc(val) + '" autocapitalize="off" autocorrect="off" ' + (extra || '') + '>'; }
+  function openSettings() {
+    var s = S.set;
+    sheet('<h3>Definições</h3>' + field('city', 'Cidade', s.city) +
+      '<label for="f_tasks">Tarefas diárias, uma por linha</label><textarea class="field" id="f_tasks">' + esc(S.tasks.join('\n')) + '</textarea>' +
+      '<label class="check">Escurecer entre as 23h e as 7h<input type="checkbox" id="f_night"' + (s.night ? ' checked' : '') + '></label>' +
+      '<h4>Aspirador</h4>' +
+      field('vacToken', 'Chave (token)', '', 'type="password" autocomplete="off" placeholder="' + (S.vac.ready ? 'Guardada. Escreve só para a mudar' : '32 caracteres') + '"') +
+      field('vacIp', 'Endereço IP', S.vac.ip, 'placeholder="192.168.1.…"') +
+      '<h4>Energia</h4>' + field('kwhPrice', 'Preço por kWh, em euros', String(s.kwhPrice).replace('.', ',')) +
+      field('cycleDay', 'Dia em que começa o mês de faturação', s.cycleDay, 'type="number" min="1" max="31"') +
+      '<h4>Ecrã</h4><button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
+  }
+  function saveSettings() {
+    var city = trim($('f_city').value), seen = {}, token = trim($('f_vacToken').value).toLowerCase(), s = {}, k;
+    if (token && !/^[0-9a-f]{32}$/.test(token)) { toast('A chave tem 32 caracteres (0-9, a-f)'); return false; }
+    for (k in S.set) s[k] = S.set[k];
+    s.kwhPrice = parseFloat($('f_kwhPrice').value.replace(',', '.')) || 0;
+    s.cycleDay = Math.max(1, Math.min(31, parseInt($('f_cycleDay').value, 10) || 1));
+    s.night = $('f_night').checked;
+    var o = { op: 'settings', set: s, vacIp: trim($('f_vacIp').value), vacToken: token,
+      tasks: $('f_tasks').value.split('\n').map(trim).filter(function (t) { if (!t || seen['$' + t]) return false; seen['$' + t] = 1; return true; }) };
+    function send() {
+      request('POST', '/api/op', o, function (err, d) {
+        if (err) { toast('Não ficou guardado: ' + err); return; }
+        ver++; if (!Q.length) adopt(d);
+        toast('Guardado'); vac = null; loadVac();
+      });
+    }
+    if (!city || city === S.set.city) { send(); return; }
+    request('GET', 'https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name=' + encodeURIComponent(city), null, function (err, d) {
+      if (err || !d.results || !d.results.length) { toast('Cidade não encontrada. O resto foi guardado'); send(); return; }
+      s.city = d.results[0].name; s.lat = d.results[0].latitude; s.lon = d.results[0].longitude; send();
+    });
+  }
+
+  /* ---------- Atualizar ---------- */
+  function checkUpdate() {
+    closeSheet(); toast('A procurar…');
+    request('GET', '/api/version', null, function (err, d) {
+      if (err) { toast('Não foi possível procurar: ' + err); return; }
+      if (d.nova <= d.atual) { toast('Já tens a versão mais recente'); return; }
+      sheet('<h3>Atualizar para a versão ' + esc(d.nova) + '?</h3><p>' + esc(d.notas) + '</p>' + pair('Atualizar', 'blue'), function () {
+        toast('A atualizar. O hub recarrega sozinho');
+        try { sessionStorage.removeItem('hub.v'); } catch (e) {}
+        request('POST', '/api/update', {}, function (err) {
+          if (err) { toast('Não foi atualizado: ' + err); return; }
+          setTimeout(function () { toast('A versão nova falhou. Continua a anterior'); }, 45000);
+        });
+      });
+    });
+  }
+
+  /* ---------- Ecrã inteiro e sempre ligado (só no próprio tablet) ---------- */
+  var LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  function full() {
+    closeSheet();
+    var e = document.documentElement;
+    if (e.requestFullscreen) e.requestFullscreen().then(function () {
+      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+    })['catch'](function () {});
+  }
+  function keepOn() {
+    if (LOCAL && navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen')['catch'](function () {});
+  }
+  document.addEventListener('visibilitychange', function () { keepOn(); if (document.visibilityState === 'visible') { sync(); loadVac(); } }, false);
+
+  /* ---------- Swipe ---------- */
+  var track = $('track'), g = null, swiped = 0;
+  function go(p) {
+    page = Math.max(0, Math.min(1, p)); track.className = '';
+    track.style.transform = 'translate3d(' + (-50 * page) + '%,0,0)';
+    var d = document.querySelectorAll('.dot');
+    for (var i = 0; i < d.length; i++) d[i].className = 'dot' + (i === page ? ' on' : '');
+  }
+  function down(x, y) { g = { x: x, y: y, t: Date.now(), dx: 0, dir: '' }; }
+  function move(x, y) {
+    if (!g) return false;
+    var dx = x - g.x, dy = y - g.y;
+    if (!g.dir && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) g.dir = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+    if (g.dir !== 'h') return false;
+    g.dx = dx;
+    if ((page === 0 && dx > 0) || (page === 1 && dx < 0)) dx = dx / 4;
+    track.className = 'drag';
+    track.style.transform = 'translate3d(' + (-page * $('view').offsetWidth + dx) + 'px,0,0)';
+    return true;
+  }
+  function up() {
+    if (!g) return;
+    if (g.dir === 'h') {
+      var far = Math.abs(g.dx) > $('view').offsetWidth * 0.22, fast = Math.abs(g.dx) > 40 && Date.now() - g.t < 350;
+      swiped = Date.now(); void track.offsetWidth;
+      go(page + (far || fast ? (g.dx < 0 ? 1 : -1) : 0));
+    }
+    g = null;
+  }
+  var view = $('view');
+  view.addEventListener('touchstart', function (e) { if (e.touches.length === 1) down(e.touches[0].clientX, e.touches[0].clientY); else up(); }, false);
+  view.addEventListener('touchmove', function (e) {
+    var h = move(e.touches[0].clientX, e.touches[0].clientY), n = e.target;
+    while (n && n !== view && n.id !== 'noteList') n = n.parentNode;
+    // Bloqueia o "elástico" do Safari, exceto na lista de recados
+    if (e.cancelable && (h || n === view || (n && n.scrollHeight <= n.clientHeight))) e.preventDefault();
+  }, false);
+  view.addEventListener('touchend', up, false);
+  view.addEventListener('touchcancel', up, false);
+  view.addEventListener('mousedown', function (e) { down(e.clientX, e.clientY); }, false);
+  document.addEventListener('mousemove', function (e) { if (g && e.buttons === 0) up(); else move(e.clientX, e.clientY); }, false);
+  document.addEventListener('mouseup', up, false);
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode === 9) document.documentElement.className = 'kb';
+    if ($('overlay').className === '') { if (e.keyCode === 27) closeSheet(); return; }
+    if (e.keyCode === 37) go(page - 1);
+    if (e.keyCode === 39) go(page + 1);
+  }, false);
+
+  /* ---------- Toques ---------- */
+  var A = {
+    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
+    ok: function () { if (!onOk || onOk() !== false) closeSheet(); }
+  };
+  document.addEventListener('click', function (e) {
+    if (Date.now() - swiped < 80) return;
+    // De noite, o primeiro toque só acende o ecrã
+    var dark = / ?night/.test(document.body.className);
+    awakeUntil = Date.now() + 60000;
+    if (dark) { tick(); return; }
+    var n = e.target, a;
+    if (n.id === 'overlay') { closeSheet(); return; }
+    while (n && n.getAttribute) { a = n.getAttribute('data-a'); if (a) { A[a](n.getAttribute('data-v')); return; } n = n.parentNode; }
+  }, false);
+
+  /* ---------- Arranque ---------- */
+  load(); renderTasks(); renderNotes(); renderEnergy(); tick(); go(0);
+  loadWeather(); loadEnergy(); loadVac(); sync(); keepOn();
+  if (LOCAL && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js')['catch'](function () {});
+  setInterval(sync, 5000);
+  setInterval(tick, 1000);
+  setInterval(renderNotes, 60000);
+  setInterval(loadVac, 15000);
+  setInterval(loadEnergy, 300000);
+  setInterval(loadWeather, 1800000);
+})();
+</script>
+</body>
+</html>
