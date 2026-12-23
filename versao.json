@@ -1,9 +1,9 @@
 {
- "versao": 3,
- "notas": "O ecrã descansa (fica preto) após 1 minuto sem uso e volta ao tocar. O tempo muda-se nas definições.",
+ "versao": 4,
+ "notas": "O hub deixa de manter o ecrã ligado: agora é o tablet que o desliga, e volta com duplo toque.",
  "ficheiros": {
-  "server.js": "83f2eb3d99a0d792b2056a0538763c6540e958e218fa313b168cf82f0e94920d",
-  "index.html": "fd18a3bd337137bdeeb9a96f1b03794bca36c6daac3992c338018aed1a5258e0",
+  "server.js": "4628b63c62ee05de727e775c5e8e0d8baab4e3f843debcd7be764ae532f0d918",
+  "index.html": "b68b03d2b05a49be881de8353c5223d53806b60c52febaece7b117798944bcf2",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",
