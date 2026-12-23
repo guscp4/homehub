@@ -1,9 +1,9 @@
 {
- "versao": 2,
- "notas": "Botão para atualizar o hub.",
+ "versao": 3,
+ "notas": "O ecrã descansa (fica preto) após 1 minuto sem uso e volta ao tocar. O tempo muda-se nas definições.",
  "ficheiros": {
-  "server.js": "4628b63c62ee05de727e775c5e8e0d8baab4e3f843debcd7be764ae532f0d918",
-  "index.html": "057ae6eb8b6efdf6aecd164f171669ddda1d6703e5c14794d68d8a41efabae77",
+  "server.js": "83f2eb3d99a0d792b2056a0538763c6540e958e218fa313b168cf82f0e94920d",
+  "index.html": "fd18a3bd337137bdeeb9a96f1b03794bca36c6daac3992c338018aed1a5258e0",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

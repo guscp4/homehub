@@ -16,7 +16,7 @@ const DAY_START = 4; // o dia das tarefas muda às 4h
 const DEF = {
   tasks: ['Comprimido da manhã', 'Comprimido da noite'],
   done: { day: '', items: {} }, notes: [],
-  set: { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 },
+  set: { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1, rest: 1 },
   vac: { ip: '', token: '', did: 0 }
 };
 let db = JSON.parse(JSON.stringify(DEF));
@@ -70,7 +70,8 @@ const OPS = {
     db.tasks = [...new Set((o.tasks || []).map(t => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
     db.set = {
       city: String(s.city || c.city).slice(0, 60), lat: clamp(s.lat, -90, 90, c.lat), lon: clamp(s.lon, -180, 180, c.lon),
-      night: !!s.night, kwhPrice: clamp(s.kwhPrice, 0, 10, c.kwhPrice), cycleDay: Math.round(clamp(s.cycleDay, 1, 31, 1))
+      night: !!s.night, kwhPrice: clamp(s.kwhPrice, 0, 10, c.kwhPrice), cycleDay: Math.round(clamp(s.cycleDay, 1, 31, 1)),
+      rest: s.rest === undefined ? c.rest : clamp(s.rest, 0, 120, c.rest)
     };
     if (token && token !== db.vac.token) { db.vac.token = token; db.vac.did = 0; }
     db.vac.ip = ip;

@@ -127,6 +127,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 #toast.show{opacity:1}
 #night{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity 1s}
 .night #night{opacity:.72}
+#rest{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s;touch-action:none}
+#rest.on{opacity:1;pointer-events:auto;cursor:none;transition:opacity 1s}
+#rest.waking{pointer-events:auto}
 
 /* Safari com barras visíveis: menos altura */
 @media (max-height:700px){
@@ -184,11 +187,12 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <div id="overlay" class="hidden"><div id="sheet" class="scroll" role="dialog"></div></div>
 <div id="toast" role="status"><span></span></div>
 <div id="night"></div>
+<div id="rest"></div>
 
 <script>
 (function () {
   'use strict';
-  var V = 2; // versão, preenchida por construir.py
+  var V = 3; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -210,7 +214,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   /* ---------- Dados guardados ---------- */
   function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function load() {
-    var def = { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 };
+    var def = { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1, rest: 1 };
     S = read(KEY) || { tasks: ['Comprimido da manhã', 'Comprimido da noite'], done: { day: '', items: {} }, notes: [], set: def, vac: { ip: '', ready: false } };
     Q = read(QKEY) || [];
   }
@@ -467,7 +471,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       field('vacIp', 'Endereço IP', S.vac.ip, 'placeholder="192.168.1.…"') +
       '<h4>Energia</h4>' + field('kwhPrice', 'Preço por kWh, em euros', String(s.kwhPrice).replace('.', ',')) +
       field('cycleDay', 'Dia em que começa o mês de faturação', s.cycleDay, 'type="number" min="1" max="31"') +
-      '<h4>Ecrã</h4><button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
+      '<h4>Ecrã</h4>' + field('rest', 'Descansar após quantos minutos sem uso (0 = nunca)', s.rest === undefined ? 1 : s.rest, 'type="number" min="0" max="120" step="any"') + '<button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
   }
   function saveSettings() {
     var city = trim($('f_city').value), seen = {}, token = trim($('f_vacToken').value).toLowerCase(), s = {}, k;
@@ -476,6 +480,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     s.kwhPrice = parseFloat($('f_kwhPrice').value.replace(',', '.')) || 0;
     s.cycleDay = Math.max(1, Math.min(31, parseInt($('f_cycleDay').value, 10) || 1));
     s.night = $('f_night').checked;
+    s.rest = Math.max(0, Math.min(120, parseFloat($('f_rest').value.replace(',', '.')) || 0));
     var o = { op: 'settings', set: s, vacIp: trim($('f_vacIp').value), vacToken: token,
       tasks: $('f_tasks').value.split('\n').map(trim).filter(function (t) { if (!t || seen['$' + t]) return false; seen['$' + t] = 1; return true; }) };
     function send() {
@@ -518,6 +523,23 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
     })['catch'](function () {});
   }
+  // Descanso: ecrã preto após S.set.rest minutos sem uso. O toque que acorda não carrega em nada.
+  var lastUse = Date.now();
+  function used() { lastUse = Date.now(); }
+  function checkRest() {
+    var m = S.set.rest === undefined ? 1 : S.set.rest;
+    if (LOCAL && m > 0 && !$('rest').className && Date.now() - lastUse >= m * 60000) $('rest').className = 'on';
+  }
+  function wake() {
+    if ($('rest').className !== 'on') return;
+    $('rest').className = 'waking'; awakeUntil = Date.now() + 60000; tick();
+  }
+  function woken() { if ($('rest').className === 'waking') setTimeout(function () { if ($('rest').className === 'waking') $('rest').className = ''; }, 350); }
+  document.addEventListener('pointerdown', function () { used(); wake(); }, true);
+  document.addEventListener('pointerup', woken, true);
+  document.addEventListener('pointercancel', woken, true);
+  document.addEventListener('input', used, true);
+  document.addEventListener('keydown', function () { used(); wake(); woken(); }, true);
   function keepOn() {
     if (LOCAL && navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen')['catch'](function () {});
   }
@@ -593,7 +615,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   loadWeather(); loadEnergy(); loadVac(); sync(); keepOn();
   if (LOCAL && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js')['catch'](function () {});
   setInterval(sync, 5000);
-  setInterval(tick, 1000);
+  setInterval(function () { tick(); checkRest(); }, 1000);
   setInterval(renderNotes, 60000);
   setInterval(loadVac, 15000);
   setInterval(loadEnergy, 300000);
