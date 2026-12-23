@@ -7,7 +7,7 @@ main() {
   pkg update -y </dev/null || true
   apt-get -y -o Dpkg::Options::=--force-confold full-upgrade </dev/null
   echo "2/4 A instalar o Node..."
-  apt-get -y install nodejs-lts </dev/null
+  apt-get -y install nodejs-lts termux-api </dev/null
   echo "3/4 A instalar o hub..."
   mkdir -p "$HOME/hub" "$HOME/.termux/boot"
   payload | base64 -d | tar -xz -C "$HOME/hub"

@@ -1,9 +1,9 @@
 {
- "versao": 8,
- "notas": "Controlo de volume no bloco do Spotify.",
+ "versao": 9,
+ "notas": "A barra de volume também funciona quando a música toca no tablet (precisa da app Termux:API).",
  "ficheiros": {
-  "server.js": "5edff8203bec9c792460f7f01020d688af34f2ca510aa76e97b54b823dc85c40",
-  "index.html": "c8530e0da522a1cc9cf37aac25646ecc32663d51f17bea39fcf621c0380caa84",
+  "server.js": "82bf7f625e35d1290509e87a165fc56273f7cb957d110a06c564b92ee02a4f7a",
+  "index.html": "e70bb9bc42926a56afd90cfe4b782d3ed9fb11b735f6caaa647260dfe1d127a3",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

@@ -19,7 +19,7 @@ const DEF = {
   set: { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 },
   vac: { ip: '', token: '', did: 0 },
   food: { ip: '', token: '', did: 0, model: '' },
-  sp: { id: '', refresh: '' }, // Spotify
+  sp: { id: '', refresh: '', here: '' }, // Spotify; "here" é o nome que ele dá a este tablet
   fed: { day: '', n: 0, at: 0, unsure: false } // porções dadas hoje pelo hub
 };
 let db = JSON.parse(JSON.stringify(DEF));
@@ -98,7 +98,7 @@ const OPS = {
     db.vac.ip = ip;
     if (fToken && fToken !== db.food.token) Object.assign(db.food, { token: fToken, did: 0, model: '' });
     if (o.foodIp !== undefined) db.food.ip = fIp;
-    if (spId !== db.sp.id) { db.sp = { id: spId, refresh: '' }; spReset(); }
+    if (spId !== db.sp.id) { db.sp = { id: spId, refresh: '', here: db.sp.here }; spReset(); }
     vacuum.reset(); feeder.reset(); cache = null; foodCache = null;
   }
 };
@@ -332,6 +332,23 @@ async function sp(method, url, body, again) {
   if (r.status === 403) throw new Error(why === 'PREMIUM_REQUIRED' ? 'É preciso Spotify Premium' : url === '/me/player?additional_types=episode' ? 'Esta conta não está autorizada na app do Spotify' : 'O Spotify não permite isso agora');
   throw new Error('O Spotify respondeu ' + r.status);
 }
+// Volume do próprio tablet, pela app Termux:API. Sem a app, o comando fica preso: daí o tempo limite.
+const VOL = (process.env.HUB_VOL || 'termux-volume').split('|');
+let volMax = 15, volWait = 0;
+function tabletVol(...args) {
+  return new Promise((ok, fail) => {
+    if (Date.now() < volWait) return fail(new Error('Falta o Termux:API'));
+    execFile(VOL[0], VOL.slice(1).concat(args), { timeout: 4000, killSignal: 'SIGKILL' }, (e, out) => {
+      if (e) { volWait = Date.now() + 30000; return fail(new Error('Falta o Termux:API')); }
+      ok(out);
+    });
+  });
+}
+async function readVol() {
+  const m = JSON.parse(await tabletVol()).find(x => x.stream === 'music');
+  volMax = m.max_volume;
+  return Math.round(m.volume / m.max_volume * 100);
+}
 const pic = (a, w) => { a = (a || []).filter(i => /^https:\/\//.test(i.url)); return (a.filter(i => i.width >= w).pop() || a[0] || { url: '' }).url; };
 async function spNow() {
   if (spCache && Date.now() - spCache.at < 4000) return spCache.v;
@@ -341,6 +358,10 @@ async function spNow() {
     v.playing = !!d.is_playing; v.device = d.device.name || '';
     // Alguns aparelhos (iPhone, por exemplo) não deixam mudar o volume à distância
     v.vol = d.device.supports_volume === false || typeof d.device.volume_percent !== 'number' ? null : d.device.volume_percent;
+    if (v.vol === null) {
+      v.here = /^tablet$/i.test(d.device.type) || (!!v.device && v.device === db.sp.here);
+      if (v.here) try { v.vol = await readVol(); } catch (e) { v.noApi = true; }
+    }
     v.title = i ? i.name : d.currently_playing_type === 'ad' ? 'Anúncio' : '';
     v.by = i ? (i.artists || []).map(a => a.name).join(', ') || (i.show && i.show.name) || '' : '';
     v.img = i ? pic((i.album || i.show || i).images, 200) : '';
@@ -361,7 +382,12 @@ async function spCmd(o) {
   if (o.cmd === 'play') await sp('PUT', '/me/player/play');
   else if (o.cmd === 'pause') await sp('PUT', '/me/player/pause');
   else if (o.cmd === 'next' || o.cmd === 'previous') await sp('POST', '/me/player/' + o.cmd);
-  else if (o.cmd === 'volume' && Number.isInteger(o.vol) && o.vol >= 0 && o.vol <= 100) await sp('PUT', '/me/player/volume?volume_percent=' + o.vol);
+  else if (o.cmd === 'volume' && Number.isInteger(o.vol) && o.vol >= 0 && o.vol <= 100) {
+    if (!(await spNow()).here) await sp('PUT', '/me/player/volume?volume_percent=' + o.vol);
+    // O Android só tem alguns níveis. Acima de zero, nunca arredonda para silêncio
+    else await tabletVol('music', String(o.vol ? Math.max(1, Math.round(o.vol / 100 * volMax)) : 0));
+  }
+  else if (o.cmd === 'here') { const n = await spNow(); if (n.device) { db.sp.here = n.device; save(); } }
   else if (o.cmd === 'move' && dev) await sp('PUT', '/me/player', { device_ids: [dev], play: true });
   else if (o.cmd === 'list' && dev && /^spotify:[\w:]+$/.test(o.uri)) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { context_uri: o.uri });
   else throw bad('Pedido desconhecido');

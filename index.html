@@ -234,7 +234,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 8; // versão, preenchida por construir.py
+  var V = 9; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -580,7 +580,8 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
         '<div class="ctls">' + ctl('previous', 'Anterior', 'M6 5h2.500v14H6zM20 5v14L9.500 12z', '', !on) +
         (on && s.playing ? ctl('pause', 'Pausa', 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', ' big') : ctl('play', 'Tocar', 'M8 4.500v15l12-7.500z', ' big', !s)) +
         ctl('next', 'Seguinte', 'M15.500 5H18v14h-2.500zM4 5v14l10.500-7z', '', !on) + '</div>' +
-        (!on ? '' : typeof s.vol !== 'number' ? '<div class="vol" style="justify-content:center">O volume muda-se no próprio aparelho</div>' :
+        (!on ? '' : typeof s.vol !== 'number' ? '<div class="vol" style="justify-content:center">' + (s.noApi ? 'Falta a app Termux:API para mudar o volume' : 'O volume muda-se no próprio aparelho' +
+          (LOCAL && !s.here ? '<button class="chip" style="margin:0 0 0 14px" data-a="spHere">É este tablet</button>' : '')) + '</div>' :
           '<div class="vol"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>' +
           '<input type="range" id="vol" min="0" max="100" value="' + s.vol + '" style="--v:' + s.vol + '%" aria-label="Volume"><span class="n">' + s.vol + '%</span></div>');
     }
@@ -776,7 +777,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
   /* ---------- Toques ---------- */
   var A = {
-    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spLogin: spLogin,
+    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spHere: function () { songCmd({ cmd: 'here' }); }, spLogin: spLogin,
     spDev: function (v) { dev = pick.devices[+v].id; drawLists(); },
     spMove: function () { closeSheet(); songCmd({ cmd: 'move', device: dev }); },
     spList: function (v) { var u = pick.lists[+v].uri; closeSheet(); songCmd({ cmd: 'list', uri: u, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
