@@ -51,6 +51,7 @@ svg{display:block}
 #wxNow{display:flex;align-items:center;margin-top:14px;min-height:64px}
 #wxNow .t{font-size:54px;font-weight:500;letter-spacing:-2px;line-height:1;margin:0 18px 0 14px}
 #wxNow .d{font-size:18px;line-height:1.35}
+#wxNow .mm b{font-weight:600}
 #fc{display:flex;margin-top:16px}
 .day{flex:1 1 0%;text-align:center;font-size:16px}
 .day svg{margin:5px auto}
@@ -234,7 +235,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 10; // versão, preenchida por construir.py
+  var V = 11; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -273,7 +274,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   function adopt(d) {
     var city = S.set.lat + ',' + S.set.lon, was = S.vac.ready, wasFood = S.food.ready, wasSp = S.sp.id + S.sp.ready;
     S = d; save(); setOffline(false); checkVersion(); renderTasks(); renderNotes(); renderEnergy(); tick();
-    if (city !== S.set.lat + ',' + S.set.lon) loadWeather();
+    if (city !== S.set.lat + ',' + S.set.lon) { weather = null; loadWeather(); }
     if (was !== S.vac.ready) loadVac();
     if (wasFood !== S.food.ready) loadFood(); else renderFood();
     if (wasSp !== S.sp.id + S.sp.ready) loadSong();
@@ -417,7 +418,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     x.send(body ? JSON.stringify(body) : null);
   }
 
-  /* ---------- Tempo (Open-Meteo) ---------- */
+  /* ---------- Tempo ----------
+     Em Portugal usa o IPMA, na localidade mais próxima. Fora do país, ou se o IPMA falhar, usa o Open-Meteo.
+     Os dois dão o mesmo formato: { place, src, days: [{ date, icon, max, min }], hours: [{ at, temp, look }] } */
   function wx(c, night) {
     if (c === 0) return [night ? 'moon' : 'sun', 'Céu limpo'];
     if (c <= 2) return [night ? 'cloud' : 'part', c === 1 ? 'Pouco nublado' : 'Parcialmente nublado'];
@@ -429,22 +432,97 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     if (c <= 82) return ['rain', 'Aguaceiros'];
     return ['storm', 'Trovoada'];
   }
+  var IPMA = { 1: ['sun', 'Céu limpo'], 2: ['part', 'Pouco nublado'], 3: ['part', 'Parcialmente nublado'], 4: ['cloud', 'Muito nublado'], 5: ['part', 'Nuvens altas'],
+    6: ['rain', 'Aguaceiros'], 7: ['rain', 'Aguaceiros fracos'], 8: ['rain', 'Aguaceiros fortes'], 9: ['rain', 'Chuva'], 10: ['rain', 'Chuva fraca'], 11: ['rain', 'Chuva forte'],
+    12: ['rain', 'Períodos de chuva'], 13: ['rain', 'Chuva fraca'], 14: ['rain', 'Chuva forte'], 15: ['rain', 'Chuvisco'], 16: ['fog', 'Neblina'], 17: ['fog', 'Nevoeiro'],
+    18: ['snow', 'Neve'], 19: ['storm', 'Trovoada'], 20: ['storm', 'Aguaceiros e trovoada'], 21: ['snow', 'Granizo'], 22: ['part', 'Geada'], 23: ['storm', 'Chuva e trovoada'],
+    24: ['cloud', 'Nublado'], 25: ['cloud', 'Muito nublado'], 26: ['fog', 'Nevoeiro'], 27: ['cloud', 'Nublado'], 28: ['snow', 'Aguaceiros de neve'], 29: ['snow', 'Chuva e neve'], 30: ['snow', 'Chuva e neve'] };
+  function ipmaLook(id, night) {
+    var l = IPMA[id] || ['cloud', ''];
+    return night && l[0] === 'sun' ? ['moon', l[1]] : night && l[0] === 'part' ? ['cloud', l[1]] : l;
+  }
+  // Altura do sol, com erro de minutos: chega para escolher entre o ícone do sol e o da lua
+  function isNight(t, lat, lon) {
+    var r = Math.PI / 180, d = t / 86400000 - 10957.5, g = (357.53 + 0.9856 * d) * r, l = (280.46 + 0.98565 * d + 1.915 * Math.sin(g)) * r;
+    var dec = Math.asin(0.3978 * Math.sin(l)), ra = Math.atan2(0.9175 * Math.sin(l), Math.cos(l)), h = (280.46 + 360.98565 * d + lon) * r - ra;
+    return Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(h) < -0.0145;
+  }
+  function placeKey() { return S.set.lat + ',' + S.set.lon; }
+  // Localidade do IPMA a menos de 30 km; cb(0) se não houver
+  function ipmaPlace(cb) {
+    var k = placeKey(), saved = read('hub.ipma');
+    if (saved && saved.k === k) { cb(saved.id); return; }
+    request('GET', 'https://api.ipma.pt/public-data/forecast/locations.json', null, function (err, d) {
+      if (err || !d.length) { cb(0); return; }
+      var best = 0, min = 30, i, y, x, km;
+      for (i = 0; i < d.length; i++) {
+        y = (d[i].latitude - S.set.lat) * 111; x = (d[i].longitude - S.set.lon) * 111 * Math.cos(S.set.lat * Math.PI / 180);
+        km = Math.sqrt(x * x + y * y);
+        if (km < min) { min = km; best = d[i].globalIdLocal; }
+      }
+      try { if (k === placeKey()) localStorage.setItem('hub.ipma', JSON.stringify({ k: k, id: best })); } catch (e) {}
+      cb(best);
+    });
+  }
+  function fromIpma(d) {
+    var w = { src: 'IPMA', days: [], hours: [] }, i, x, t, v;
+    for (i = 0; i < d.length; i++) {
+      x = d[i];
+      if (x.idPeriodo === 24) {
+        if (isFinite(parseFloat(x.tMax)) && isFinite(parseFloat(x.tMin))) w.days.push({ date: x.dataPrev.slice(0, 10), icon: ipmaLook(x.idTipoTempo)[0], max: +x.tMax, min: +x.tMin });
+      } else {
+        t = Date.parse(x.dataPrev + 'Z'); v = parseFloat(x.tMed); // as horas do IPMA são UTC
+        if (isFinite(t) && isFinite(v) && v > -90) w.hours.push({ at: t, temp: v, look: ipmaLook(x.idTipoTempo, isNight(t, S.set.lat, S.set.lon)) });
+      }
+    }
+    w.days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    return w;
+  }
+  function fromMeteo(d) {
+    var c = d.current, D = d.daily, w = { src: 'Open-Meteo', days: [], hours: [{ at: Date.now(), temp: c.temperature_2m, look: wx(c.weather_code, c.is_day === 0) }] }, i;
+    for (i = 0; i < D.time.length; i++) w.days.push({ date: D.time[i], icon: wx(D.weather_code[i])[0], max: D.temperature_2m_max[i], min: D.temperature_2m_min[i] });
+    return w;
+  }
+  // A previsão para a hora mais próxima de agora, se houver uma a menos de 3 horas
+  function nowOf(w) {
+    var best = null, min = 10800000, i, t;
+    for (i = 0; i < w.hours.length; i++) { t = Math.abs(w.hours[i].at - Date.now()); if (t < min) { min = t; best = w.hours[i]; } }
+    return best;
+  }
   function loadWeather() {
-    request('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + S.set.lat + '&longitude=' + S.set.lon +
-      '&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6', null, function (err, d) {
-      if (!err && d && d.current) { weather = d; wxAt = Date.now(); }
-      else if (!weather) { setHtml('wxNow', '<span class="grey">Sem dados do tempo</span>'); setHtml('fc', ''); return; }
-      renderWeather();
+    var k = placeKey();
+    function got(w) { if (k !== placeKey()) return; w.place = k; weather = w; wxAt = Date.now(); renderWeather(); }
+    function meteo() {
+      if (k !== placeKey()) return;
+      // Uma falha passageira não troca de fonte enquanto a última previsão for recente
+      if (weather && weather.place === k && nowOf(weather) && Date.now() - wxAt < 10800000) { renderWeather(); return; }
+      request('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + S.set.lat + '&longitude=' + S.set.lon +
+        '&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6', null, function (err, d) {
+        if (!err && d.current) got(fromMeteo(d)); else if (k === placeKey()) renderWeather();
+      });
+    }
+    ipmaPlace(function (id) {
+      if (!id) { meteo(); return; }
+      request('GET', 'https://api.ipma.pt/public-data/forecast/aggregate/' + id + '.json', null, function (err, d) {
+        var w = !err && d.length ? fromIpma(d) : null;
+        if (w && w.days.length > 1 && nowOf(w)) got(w); else meteo();
+      });
     });
   }
   function renderWeather() {
-    var c = weather.current, w = wx(c.weather_code, c.is_day === 0), D = weather.daily, h = '', i, p;
-    setHtml('wxNow', icon(w[0], 64) + '<div class="t">' + Math.round(c.temperature_2m) + '°</div><div class="d">' + w[1] + '<br><span class="grey">' + esc(S.set.city) + '</span></div>');
-    for (i = 1; i < D.time.length; i++) {
-      p = D.time[i].split('-');
-      h += '<div class="day"><span class="grey">' + DC[new Date(+p[0], p[1] - 1, +p[2]).getDay()] + '</span>' + icon(wx(D.weather_code[i])[0], 34) +
-        '<b>' + Math.round(D.temperature_2m_max[i]) + '°</b> <span class="grey">' + Math.round(D.temperature_2m_min[i]) + '°</span></div>';
+    var ok = weather && weather.place === placeKey(), c = ok && nowOf(weather), today = key(new Date()), h = '', t = '', n = 0, i, p, D, T;
+    if (!c) { setHtml('wxNow', '<span class="grey">Sem dados do tempo</span>'); setHtml('fc', ''); return; }
+    T = Math.round(c.temp);
+    for (i = 0; i < weather.days.length; i++) {
+      D = weather.days[i];
+      // A temperatura de agora nunca fica fora da mínima e da máxima do dia
+      if (D.date === today) t = '<div class="mm">Máx <b>' + Math.max(T, Math.round(D.max)) + '°</b> <span class="grey">Mín ' + Math.min(T, Math.round(D.min)) + '°</span></div>';
+      if (D.date <= today || n === 5) continue;
+      n++; p = D.date.split('-');
+      h += '<div class="day"><span class="grey">' + DC[new Date(+p[0], p[1] - 1, +p[2]).getDay()] + '</span>' + icon(D.icon, 34) +
+        '<b>' + Math.round(D.max) + '°</b> <span class="grey">' + Math.round(D.min) + '°</span></div>';
     }
+    setHtml('wxNow', icon(c.look[0], 64) + '<div class="t">' + T + '°</div><div class="d">' + c.look[1] + t + '<span class="grey">' + esc(S.set.city) + ' · ' + weather.src + '</span></div>');
     setHtml('fc', h);
   }
 
@@ -865,6 +943,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   setInterval(songTick, 1000);
   setInterval(loadEnergy, 300000);
   setInterval(loadWeather, 1800000);
+  setInterval(function () { if (weather) renderWeather(); }, 300000);
 })();
 </script>
 </body>
