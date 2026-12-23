@@ -53,7 +53,7 @@ function pub() {
   // As chaves dos aparelhos nunca saem do servidor
   return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token },
     food: { ip: db.food.ip, ready: !!db.food.token, model: db.food.model }, fed: fedToday(),
-    sp: { id: db.sp.id, ready: !!db.sp.refresh } };
+    sp: { id: db.sp.id, ready: !!db.sp.refresh, play: !!db.sp.play } };
 }
 
 const bad = m => Object.assign(new Error(m), { status: 400 });
@@ -274,7 +274,9 @@ async function feed() {
 const SP_API = process.env.HUB_SP_API || 'https://api.spotify.com/v1', SP_ACC = process.env.HUB_SP_ACC || 'https://accounts.spotify.com';
 // O Spotify só aceita http com este endereço exato, por isso a autorização faz-se no próprio tablet
 const SP_BACK = 'http://127.0.0.1:' + PORT + '/spotify';
-const SP_SCOPE = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
+const SP_SCOPE = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative streaming user-read-email user-read-private';
+const HUB_NAME = 'Hub de casa'; // o leitor que a página do tablet abre
+const wait = ms => new Promise(r => setTimeout(r, ms));
 let spLogin = null, spToken = null, spRefresh = null, spCache = null, spWait = 0;
 function spReset() { spToken = null; spRefresh = null; spCache = null; }
 async function spFetch(url, opt) {
@@ -300,6 +302,8 @@ async function spTokens(form) {
     throw new Error(d.error === 'invalid_grant' ? 'Volta a ligar o Spotify' : 'O Spotify recusou a ligação');
   }
   if (id !== db.sp.id) throw new Error('Volta a ligar o Spotify'); // o Client ID mudou entretanto
+  // Autorizações antigas não deixam o hub tocar, só comandar
+  if (typeof d.scope === 'string') db.sp.play = d.scope.split(' ').includes('streaming');
   if (d.refresh_token) { db.sp.refresh = d.refresh_token; save(); }
   spToken = { v: d.access_token, until: Date.now() + (d.expires_in - 60) * 1000 };
 }
@@ -314,7 +318,7 @@ async function spBack(q) {
     return 'http://' + l.host + '/?spotify=ok';
   } catch (e) { return 'http://' + l.host + '/?spotify=erro'; }
 }
-async function sp(method, url, body, again) {
+async function spAuth() {
   if (Date.now() < spWait) throw new Error('O Spotify pediu para esperar um pouco');
   if (!db.sp.refresh) throw bad('Por ligar');
   if (!spToken || Date.now() > spToken.until) {
@@ -322,7 +326,11 @@ async function sp(method, url, body, again) {
     if (!spRefresh) { const p = spRefresh = spTokens({ grant_type: 'refresh_token', refresh_token: db.sp.refresh }).finally(() => { if (spRefresh === p) spRefresh = null; }); }
     await spRefresh;
   }
-  const r = await spFetch(SP_API + url, { method, headers: { Authorization: 'Bearer ' + spToken.v, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  return spToken.v;
+}
+async function sp(method, url, body, again) {
+  const token = await spAuth();
+  const r = await spFetch(SP_API + url, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 401 && !again) { spToken = null; return sp(method, url, body, true); }
   if (r.status === 429) { spWait = Date.now() + Math.max(5, +r.headers.get('retry-after') || 30) * 1000; throw new Error('O Spotify pediu para esperar um pouco'); }
   const d = await r.json().catch(() => null);
@@ -357,14 +365,19 @@ async function spNow() {
     const i = d.item;
     v.playing = !!d.is_playing; v.device = d.device.name || '';
     // Alguns aparelhos (iPhone, por exemplo) não deixam mudar o volume à distância
+    v.hub = v.device === HUB_NAME;
     v.vol = d.device.supports_volume === false || typeof d.device.volume_percent !== 'number' ? null : d.device.volume_percent;
-    if (v.vol === null) {
+    if (v.hub) try { v.vol = await readVol(); v.here = true; } catch (e) {}
+    else if (v.vol === null) {
       v.here = /^tablet$/i.test(d.device.type) || (!!v.device && v.device === db.sp.here);
       if (v.here) try { v.vol = await readVol(); } catch (e) { v.noApi = true; }
     }
     v.title = i ? i.name : d.currently_playing_type === 'ad' ? 'Anúncio' : '';
     v.by = i ? (i.artists || []).map(a => a.name).join(', ') || (i.show && i.show.name) || '' : '';
     v.img = i ? pic((i.album || i.show || i).images, 200) : '';
+    // Para retomar mais tarde, quando o Spotify já não souber onde estava
+    const last = { id: d.device.id || '', tab: !!(v.hub || v.here), ctx: (d.context && d.context.uri) || '', uri: (i && i.uri) || '' };
+    if (i && JSON.stringify(last) !== JSON.stringify(db.sp.last)) { db.sp.last = last; save(); }
     v.left = i && d.is_playing ? Math.max(0, i.duration_ms - d.progress_ms) : 0;
   }
   spCache = { at: Date.now(), v };
@@ -377,9 +390,46 @@ async function spLists() {
     lists: ((l && l.items) || []).filter(Boolean).map(x => ({ uri: x.uri, name: x.name, img: pic(x.images, 60) }))
   };
 }
+const none = e => { if (e.status !== 409) throw e; };
+// Tocar mesmo que o Spotify tenha adormecido: primeiro onde estava, depois no próprio hub
+async function spPlay(hub) {
+  const last = db.sp.last || {}, look = () => sp('GET', '/me/player?additional_types=episode');
+  let ok = true;
+  try { await sp('PUT', '/me/player/play'); } catch (e) { none(e); ok = false; }
+  if (ok) {
+    // A app do tablet pode aceitar o pedido e já não estar a funcionar
+    if (!last.tab || !hub) return;
+    await wait(1500);
+    const d = await look();
+    if (d && d.is_playing) return;
+  }
+  const l = await sp('GET', '/me/player/devices'), there = ((l && l.devices) || []).some(x => x.id && x.id === last.id && !x.is_restricted), ids = [];
+  if (there && !last.tab) ids.push(last.id);
+  if (hub) ids.push(hub); else if (there && last.tab) ids.push(last.id);
+  for (const id of ids) {
+    try {
+      await sp('PUT', '/me/player', { device_ids: [id], play: true });
+      await wait(1500);
+      const d = await look();
+      if (d && d.is_playing) return;
+      const ctx = (d && d.context && d.context.uri) || last.ctx, uri = (d && d.item && d.item.uri) || last.uri, b = { position_ms: (d && d.item && d.progress_ms) || 0 };
+      if (!ctx && !uri) continue;
+      if (ctx) b.context_uri = ctx; else b.uris = [uri];
+      if (/:(playlist|album):/.test(ctx) && uri) b.offset = { uri };
+      await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(id), b);
+      return;
+    } catch (e) { none(e); }
+  }
+  throw Object.assign(new Error('Nenhum aparelho com o Spotify aberto'), { status: 409 });
+}
+let spPlaying = null;
 async function spCmd(o) {
   const dev = o.device ? String(o.device) : '';
-  if (o.cmd === 'play') await sp('PUT', '/me/player/play');
+  if (o.cmd === 'play') {
+    // Dois toques seguidos contam como um
+    if (!spPlaying) { const p = spPlaying = spPlay(typeof o.hub === 'string' ? o.hub.slice(0, 100) : '').finally(() => { if (spPlaying === p) spPlaying = null; }); }
+    await spPlaying;
+  }
   else if (o.cmd === 'pause') await sp('PUT', '/me/player/pause');
   else if (o.cmd === 'next' || o.cmd === 'previous') await sp('POST', '/me/player/' + o.cmd);
   else if (o.cmd === 'volume' && Number.isInteger(o.vol) && o.vol >= 0 && o.vol <= 100) {
@@ -504,6 +554,11 @@ async function route(req, res) {
       if (req.method === 'POST') { await spCmd(await readBody(req)); return json(200, {}); }
     }
     if (req.method === 'GET' && url === '/api/spotify/lists') return json(200, await spLists());
+    if (req.method === 'POST' && url === '/api/spotify/token') {
+      // O leitor da página precisa da chave temporária. Só a recebe o próprio tablet.
+      if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(req.socket.remoteAddress || '') || !db.sp.play) return json(403, { error: 'Só no próprio tablet' });
+      return json(200, { token: await spAuth() });
+    }
     if (req.method === 'POST' && url === '/api/spotify/login') return json(200, { url: spStart(req.headers.host) });
     json(404, { error: 'Não encontrado' });
   } catch (e) { if (!res.headersSent) json(e.status || 502, { error: e.message }); }

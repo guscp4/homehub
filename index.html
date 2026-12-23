@@ -234,7 +234,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 9; // versão, preenchida por construir.py
+  var V = 10; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -562,7 +562,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   }
   // Pergunta mais vezes com música a tocar, e só com o ecrã ligado: o Spotify limita os pedidos
   function songTick() {
-    if (!S.sp.ready || document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return;
+    startPlayer();
+    if (!S.sp.ready) return;
     var every = song && song.playing ? Math.min(10000, Math.max(1500, song.left + 800)) : 30000;
     if (Date.now() - songAt >= every) loadSong();
   }
@@ -603,33 +605,86 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   // Arrastar a barra não pode mudar de ecrã
   ['touchstart', 'touchmove', 'mousedown'].forEach(function (t) { $('spotify').addEventListener(t, function (e) { if (isVol(e)) e.stopPropagation(); }, false); });
   ['touchend', 'touchcancel', 'mouseup'].forEach(function (t) { document.addEventListener(t, function () { if (volDrag) setTimeout(function () { volDrag = false; }, 300); }, false); });
-  function songCmd(o) {
+  function songCmd(o, again) {
     request('POST', '/api/spotify', o, function (err, d, code) {
-      if (code === 409) { openLists(); return; }
+      if (code === 409 && o.cmd === 'play' && player && !again) {
+        // O leitor pode ter perdido a ligação com o ecrã desligado: liga outra vez e repete
+        hubId = ''; player.disconnect();
+        withHub(function (id) { songCmd({ cmd: 'play', hub: id }, true); }); return;
+      }
+      if (code === 409 && o.cmd !== 'pause') { loadSong(); openLists(); return; }
       if (err) toast(err);
       setTimeout(loadSong, 700);
-    });
+    }, 30000);
   }
   function spBtn(c) {
-    // Sem nada ativo, "Tocar" precisa de saber onde
-    if (c === 'play' && song && !song.on) { openLists(); return; }
-    if (song && (c === 'play' || c === 'pause')) { song.playing = c === 'play'; song.left = 60000; renderSong(); }
-    songCmd({ cmd: c });
+    if (c !== 'play') {
+      if (song && c === 'pause') { song.playing = false; song.left = 60000; renderSong(); }
+      songCmd({ cmd: c }); return;
+    }
+    wakeAudio();
+    var away = song && song.on && !song.hub && !song.here;
+    if (song && song.on) { song.playing = true; song.left = 60000; renderSong(); } else toast('A retomar a música…');
+    if (away) songCmd({ cmd: 'play', hub: hubId });
+    else withHub(function (id) { songCmd({ cmd: 'play', hub: id }); });
+  }
+
+  /* O próprio hub toca, com o leitor oficial do Spotify para páginas. Só no tablet, e só depois de autorizado. */
+  var player = null, hubId = '', hubErr = '', hubTry = 0;
+  function startPlayer() {
+    if (!LOCAL) return;
+    if (!S.sp.ready || !S.sp.play) { if (player) { player.disconnect(); player = null; hubId = ''; } hubErr = ''; return; }
+    if (hubErr || hubId || Date.now() - hubTry < 20000) return;
+    hubTry = Date.now();
+    if (player) { player.connect(); return; }
+    if (window.Spotify) { makePlayer(); return; }
+    window.onSpotifyWebPlaybackSDKReady = makePlayer;
+    var s = document.createElement('script');
+    s.src = 'https://sdk.scdn.co/spotify-player.js';
+    s.onerror = function () { s.parentNode.removeChild(s); };
+    document.body.appendChild(s);
+  }
+  function makePlayer() {
+    if (player || !S.sp.play) return;
+    player = new window.Spotify.Player({ name: 'Hub de casa', volume: 1, enableMediaSession: true, getOAuthToken: function (cb) {
+      request('POST', '/api/spotify/token', {}, function (err, d) { if (d) cb(d.token); });
+    } });
+    player.addListener('ready', function (d) { hubId = d.device_id; });
+    player.addListener('not_ready', function () { hubId = ''; });
+    player.addListener('autoplay_failed', function () { toast('Toca outra vez em ▶'); });
+    player.addListener('initialization_error', function () { hubErr = 'Este browser não consegue tocar música do Spotify'; player = null; hubId = ''; });
+    player.addListener('account_error', function () { hubErr = 'É preciso Spotify Premium'; hubId = ''; });
+    player.addListener('authentication_error', function () { hubId = ''; });
+    player.connect();
+  }
+  // O Chrome só deixa tocar som se isto correr durante o toque no ecrã
+  function wakeAudio() { if (player && player.activateElement) try { player.activateElement(); } catch (e) {} }
+  // Com o ecrã desligado o leitor perde a ligação. Espera um pouco por ela.
+  function withHub(cb) {
+    if (!player || hubId || hubErr) { cb(hubId); return; }
+    var end = Date.now() + 6000, t;
+    hubTry = Date.now(); player.connect();
+    t = setInterval(function () { if (hubId || hubErr || !player || Date.now() > end) { clearInterval(t); cb(hubId); } }, 150);
   }
   var pick = null, dev = '';
   function openLists() {
     pick = null;
     sheet('<h3>Spotify</h3><p>A carregar…</p><button class="btn" data-a="close">Fechar</button>');
-    request('GET', '/api/spotify/lists', null, function (err, d) {
+    withHub(function () { request('GET', '/api/spotify/lists', null, function (err, d) {
       if ($('overlay').className !== '' || $('sheet').innerHTML.indexOf('A carregar…') < 0) return;
       if (err) { sheet('<h3>Spotify</h3><p>' + esc(err) + '</p><button class="btn" data-a="close">Fechar</button>'); return; }
-      var i; pick = d; dev = d.devices.length ? d.devices[0].id : '';
+      var i, seen = false; pick = d;
+      for (i = 0; i < d.devices.length; i++) if (d.devices[i].id === hubId) { seen = true; d.devices[i].name = 'Este tablet (hub)'; }
+      if (hubId && !seen) d.devices.unshift({ id: hubId, name: 'Este tablet (hub)', on: false });
+      dev = hubId || (d.devices.length ? d.devices[0].id : '');
       for (i = 0; i < d.devices.length; i++) if (d.devices[i].on) dev = d.devices[i].id;
       drawLists();
-    });
+    }); });
   }
   function drawLists() {
     var h = '<h3>Spotify</h3>', i, d = pick.devices, l = pick.lists, top = $('sheet').scrollTop, act = false;
+    if (LOCAL && !S.sp.play) h += '<button class="btn blue" style="margin-bottom:14px" data-a="spLogin">Tocar no próprio hub, sem a app</button>';
+    if (hubErr) h += '<p class="hint" style="margin-bottom:10px">' + hubErr + '</p>';
     if (!d.length) h += '<p>Nenhum aparelho com o Spotify aberto. Abre a app no telemóvel, na coluna ou no tablet e tenta outra vez.</p>' +
       '<div class="pair"><button class="btn" data-a="close">Fechar</button><button class="btn blue" data-a="spOpen">Tentar outra vez</button></div>';
     else {
@@ -663,7 +718,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       field('foodIp', 'Endereço IP', S.food.ip, 'placeholder="192.168.1.…"') +
       (S.food.model ? '<p class="hint" style="margin-top:10px">Modelo: ' + esc(S.food.model) + '</p>' : '') +
       '<h4>Spotify</h4>' + field('spId', 'Client ID', S.sp.id, 'placeholder="32 caracteres" autocomplete="off"') +
-      (S.sp.ready ? '<p class="hint" style="margin-top:10px">Conta ligada. Apaga o Client ID para desligar</p>' : '') +
+      (S.sp.ready ? '<p class="hint" style="margin-top:10px">Conta ligada. Apaga o Client ID para desligar</p>' + (LOCAL && !S.sp.play ? '<button class="btn" data-a="spLogin" style="margin-top:10px">Tocar no próprio hub, sem a app</button>' : '') : '') +
       '<h4>Energia</h4>' + field('kwhPrice', 'Preço por kWh, em euros', String(s.kwhPrice).replace('.', ',')) +
       field('cycleDay', 'Dia em que começa o mês de faturação', s.cycleDay, 'type="number" min="1" max="31"') +
       '<h4>Ecrã</h4><button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
@@ -779,8 +834,8 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   var A = {
     go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spHere: function () { songCmd({ cmd: 'here' }); }, spLogin: spLogin,
     spDev: function (v) { dev = pick.devices[+v].id; drawLists(); },
-    spMove: function () { closeSheet(); songCmd({ cmd: 'move', device: dev }); },
-    spList: function (v) { var u = pick.lists[+v].uri; closeSheet(); songCmd({ cmd: 'list', uri: u, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
+    spMove: function () { wakeAudio(); closeSheet(); songCmd({ cmd: 'move', device: dev }); },
+    spList: function (v) { var u = pick.lists[+v].uri; wakeAudio(); closeSheet(); songCmd({ cmd: 'list', uri: u, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
     ok: function () { if (!onOk || onOk() !== false) closeSheet(); }
   };
   document.addEventListener('click', function (e) {

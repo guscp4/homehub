@@ -1,9 +1,9 @@
 {
- "versao": 9,
- "notas": "A barra de volume também funciona quando a música toca no tablet (precisa da app Termux:API).",
+ "versao": 10,
+ "notas": "O hub toca Spotify sem a app e retoma a música com um toque. Depois de atualizar: Spotify, Tocar no próprio hub.",
  "ficheiros": {
-  "server.js": "82bf7f625e35d1290509e87a165fc56273f7cb957d110a06c564b92ee02a4f7a",
-  "index.html": "e70bb9bc42926a56afd90cfe4b782d3ed9fb11b735f6caaa647260dfe1d127a3",
+  "server.js": "ad586eaafc83fe117f3d7adf56af66cda22b90ae3b51552fbe421826f3a72b37",
+  "index.html": "df6d448f87d5165db39eb7bd521be7fbd8de63ab0827899bcebdd796f2df5f4d",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",
