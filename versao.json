@@ -1,9 +1,9 @@
 {
- "versao": 11,
- "notas": "Tempo do IPMA, com a mínima e a máxima de hoje.",
+ "versao": 12,
+ "notas": "A temperatura mínima aparece antes da máxima.",
  "ficheiros": {
   "server.js": "ad586eaafc83fe117f3d7adf56af66cda22b90ae3b51552fbe421826f3a72b37",
-  "index.html": "e3ac0ca33bb11e9e6e6daa9262cfcfaa3d94d1972b6af80799a881739be76ca4",
+  "index.html": "c4d384c8d88416e871bee96936bbc6537d1094cce91967f5991c81f9b661827d",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

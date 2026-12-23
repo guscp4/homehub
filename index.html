@@ -235,7 +235,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 11; // versão, preenchida por construir.py
+  var V = 12; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -516,11 +516,11 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     for (i = 0; i < weather.days.length; i++) {
       D = weather.days[i];
       // A temperatura de agora nunca fica fora da mínima e da máxima do dia
-      if (D.date === today) t = '<div class="mm">Máx <b>' + Math.max(T, Math.round(D.max)) + '°</b> <span class="grey">Mín ' + Math.min(T, Math.round(D.min)) + '°</span></div>';
+      if (D.date === today) t = '<div class="mm"><span class="grey">Mín ' + Math.min(T, Math.round(D.min)) + '°</span> Máx <b>' + Math.max(T, Math.round(D.max)) + '°</b></div>';
       if (D.date <= today || n === 5) continue;
       n++; p = D.date.split('-');
       h += '<div class="day"><span class="grey">' + DC[new Date(+p[0], p[1] - 1, +p[2]).getDay()] + '</span>' + icon(D.icon, 34) +
-        '<b>' + Math.round(D.max) + '°</b> <span class="grey">' + Math.round(D.min) + '°</span></div>';
+        '<span class="grey">' + Math.round(D.min) + '°</span> <b>' + Math.round(D.max) + '°</b></div>';
     }
     setHtml('wxNow', icon(c.look[0], 64) + '<div class="t">' + T + '°</div><div class="d">' + c.look[1] + t + '<span class="grey">' + esc(S.set.city) + ' · ' + weather.src + '</span></div>');
     setHtml('fc', h);
