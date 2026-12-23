@@ -1,7 +1,7 @@
 'use strict';
 // Servidor do hub para o tablet (Termux). Só usa módulos incluídos no Node.
 // - entrega a página e guarda tarefas, recados e definições em dados.json
-// - fala com o aspirador Roborock/Xiaomi pela rede de casa (protocolo miIO, UDP 54321)
+// - fala com o aspirador e o dispensador de comida Xiaomi pela rede de casa (protocolo miIO, UDP 54321)
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const crypto = require('crypto'), dgram = require('dgram'), { execFile } = require('child_process');
 
@@ -17,13 +17,15 @@ const DEF = {
   tasks: ['Comprimido da manhã', 'Comprimido da noite'],
   done: { day: '', items: {} }, notes: [],
   set: { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 },
-  vac: { ip: '', token: '', did: 0 }
+  vac: { ip: '', token: '', did: 0 },
+  food: { ip: '', token: '', did: 0, model: '' },
+  fed: { day: '', n: 0, at: 0, unsure: false } // porções dadas hoje pelo hub
 };
 let db = JSON.parse(JSON.stringify(DEF));
 if (fs.existsSync(DATA)) {
   try {
     const d = JSON.parse(fs.readFileSync(DATA, 'utf8'));
-    db = Object.assign(db, d, { set: Object.assign(db.set, d.set), vac: Object.assign(db.vac, d.vac) });
+    db = Object.assign(db, d, { set: Object.assign(db.set, d.set), vac: Object.assign(db.vac, d.vac), food: Object.assign(db.food, d.food) });
   } catch (e) {
     // Nunca apagar dados: guarda o ficheiro estragado ao lado e começa de novo
     fs.renameSync(DATA, DATA + '.estragado-' + Date.now());
@@ -40,14 +42,30 @@ function taskDay() {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
 function today() { if (db.done.day !== taskDay()) { db.done = { day: taskDay(), items: {} }; save(); } }
+function fedToday() {
+  const d = new Date(), k = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  if (db.fed.day !== k) { db.fed = { day: k, n: 0, at: 0, unsure: false }; save(); }
+  return db.fed;
+}
 function pub() {
   today();
-  // A chave do aspirador nunca sai do servidor
-  return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token } };
+  // As chaves dos aparelhos nunca saem do servidor
+  return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token },
+    food: { ip: db.food.ip, ready: !!db.food.token, model: db.food.model }, fed: fedToday() };
 }
 
 const bad = m => Object.assign(new Error(m), { status: 400 });
 const clamp = (v, a, b, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
+function readToken(v, who) {
+  v = String(v || '').trim().toLowerCase();
+  if (v && !/^[0-9a-f]{32}$/.test(v)) throw bad('A chave ' + who + ' tem 32 caracteres (0-9, a-f)');
+  return v;
+}
+function readIp(v, who) {
+  v = String(v || '').trim();
+  if (v && !/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) throw bad('Endereço ' + who + ' inválido');
+  return v;
+}
 const OPS = {
   // "day" impede que um visto enviado com atraso conte para o dia errado
   task(o) {
@@ -64,9 +82,9 @@ const OPS = {
   },
   delNote(o) { db.notes = db.notes.filter(n => n.id !== o.id); },
   settings(o) {
-    const s = o.set || {}, c = db.set, token = String(o.vacToken || '').trim().toLowerCase(), ip = String(o.vacIp || '').trim();
-    if (token && !/^[0-9a-f]{32}$/.test(token)) throw bad('A chave do aspirador tem 32 caracteres (0-9, a-f)');
-    if (ip && !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) throw bad('Endereço do aspirador inválido');
+    const s = o.set || {}, c = db.set;
+    const token = readToken(o.vacToken, 'do aspirador'), ip = readIp(o.vacIp, 'do aspirador');
+    const fToken = readToken(o.foodToken, 'do dispensador'), fIp = readIp(o.foodIp, 'do dispensador');
     db.tasks = [...new Set((o.tasks || []).map(t => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
     db.set = {
       city: String(s.city || c.city).slice(0, 60), lat: clamp(s.lat, -90, 90, c.lat), lon: clamp(s.lon, -180, 180, c.lon),
@@ -74,70 +92,83 @@ const OPS = {
     };
     if (token && token !== db.vac.token) { db.vac.token = token; db.vac.did = 0; }
     db.vac.ip = ip;
-    robot = null; cache = null;
+    if (fToken && fToken !== db.food.token) Object.assign(db.food, { token: fToken, did: 0, model: '' });
+    if (o.foodIp !== undefined) db.food.ip = fIp;
+    vacuum.reset(); feeder.reset(); cache = null; foodCache = null;
   }
 };
 
-/* ---------- Aspirador (miIO) ---------- */
+/* ---------- Aparelhos Xiaomi (miIO) ---------- */
 const md5 = (...b) => crypto.createHash('md5').update(Buffer.concat(b)).digest();
 const HELLO = Buffer.concat([Buffer.from('21310020', 'hex'), Buffer.alloc(28, 0xff)]);
-let robot = null;                   // { ip, did, stamp, at }
 let msgId = Math.floor(Math.random() * 9000) + 1;
-let cache = null, line = Promise.resolve();
 
-function udp(ip, packet, ms, accept) {
-  return new Promise((ok, fail) => {
-    const s = dgram.createSocket('udp4');
-    const end = (f, v) => { clearTimeout(t); try { s.close(); } catch (e) {} f(v); };
-    const t = setTimeout(() => end(fail, new Error('O aspirador não responde')), ms);
-    s.on('error', () => end(fail, new Error('Sem rede')));
-    s.on('message', (m, r) => { let v; try { v = accept(m, r); } catch (e) { return end(fail, e); } if (v !== undefined) end(ok, v); });
-    s.bind(0, () => {
-      if (ip === '255.255.255.255') s.setBroadcast(true);
-      s.send(packet, MIIO_PORT, ip, e => { if (e) end(fail, new Error('Sem rede')); });
+// "name" aparece nas mensagens; "cfg" é o registo { ip, token, did } em db
+function device(name, cfg) {
+  const SILENT = name + ' não responde';
+  let link = null, line = Promise.resolve(); // link: { ip, did, stamp, at }
+
+  function udp(ip, packet, ms, accept) {
+    return new Promise((ok, fail) => {
+      const s = dgram.createSocket('udp4');
+      const end = (f, v) => { clearTimeout(t); try { s.close(); } catch (e) {} f(v); };
+      const t = setTimeout(() => end(fail, new Error(SILENT)), ms);
+      s.on('error', () => end(fail, new Error('Sem rede')));
+      s.on('message', (m, r) => { let v; try { v = accept(m, r); } catch (e) { return end(fail, e); } if (v !== undefined) end(ok, v); });
+      s.bind(0, () => {
+        if (ip === '255.255.255.255') s.setBroadcast(true);
+        s.send(packet, MIIO_PORT, ip, e => { if (e) end(fail, new Error('Sem rede')); });
+      });
     });
-  });
-}
-// Depois da primeira ligação só aceita o mesmo aparelho: outros Xiaomi da casa também respondem
-const hello = ip => udp(ip, HELLO, 2500, (m, r) => m.length >= 32 && m.readUInt16BE(0) === 0x2131 && (!db.vac.did || m.readUInt32BE(8) === db.vac.did)
-  ? { ip: r.address, did: m.readUInt32BE(8), stamp: m.readUInt32BE(12), at: Date.now() } : undefined);
-
-async function send(method, params) {
-  const token = Buffer.from(db.vac.token, 'hex'), key = md5(token), iv = md5(key, token);
-  if (!robot || Date.now() - robot.at > 60000) {
-    robot = null;
-    // Sem endereço, ou se o router o mudou, procura o aspirador na rede
-    try { robot = await hello(db.vac.ip || '255.255.255.255'); }
-    catch (e) { if (!db.vac.ip) throw e; robot = await hello('255.255.255.255'); }
   }
-  const id = msgId = msgId % 9999 + 1;
-  const c = crypto.createCipheriv('aes-128-cbc', key, iv);
-  const body = Buffer.concat([c.update(JSON.stringify({ id, method, params }) + '\0'), c.final()]);
-  const head = Buffer.alloc(16);
-  head.writeUInt16BE(0x2131, 0); head.writeUInt16BE(32 + body.length, 2); head.writeUInt32BE(robot.did, 8);
-  head.writeUInt32BE((robot.stamp + Math.floor((Date.now() - robot.at) / 1000) + 1) >>> 0, 12);
-  try {
-    const out = await udp(robot.ip, Buffer.concat([head, md5(head, token, body), body]), 4000, m => {
-      if (m.length <= 32) return undefined;
-      let r;
-      try {
-        const d = crypto.createDecipheriv('aes-128-cbc', key, iv);
-        r = JSON.parse(Buffer.concat([d.update(m.subarray(32)), d.final()]).toString().replace(/\0+$/, ''));
-      } catch (e) { throw new Error('Chave do aspirador errada'); }
-      if (r.id !== id) return undefined;
-      if (r.error) throw new Error('O aspirador recusou o pedido');
-      return r.result;
-    });
-    if (db.vac.did !== robot.did) { db.vac.did = robot.did; save(); }
-    return out;
-  } catch (e) {
-    robot = null;
-    throw e.message === 'O aspirador não responde' ? new Error('Sem resposta. Confirma a chave') : e;
-  }
-}
-// Um pedido de cada vez, para as respostas não se misturarem
-const call = (m, p) => (line = line.catch(() => {}).then(() => send(m, p || [])));
+  // Depois da primeira ligação só aceita o mesmo aparelho: outros Xiaomi da casa também respondem
+  const hello = ip => udp(ip, HELLO, 2500, (m, r) => m.length >= 32 && m.readUInt16BE(0) === 0x2131 && (!cfg().did || m.readUInt32BE(8) === cfg().did)
+    ? { ip: r.address, did: m.readUInt32BE(8), stamp: m.readUInt32BE(12), at: Date.now() } : undefined);
 
+  async function send(method, params, ms) {
+    const c = cfg(), token = Buffer.from(c.token, 'hex'), key = md5(token), iv = md5(key, token);
+    if (!link || Date.now() - link.at > 60000) {
+      link = null;
+      // Sem endereço, ou se o router o mudou, procura o aparelho na rede
+      try { link = await hello(c.ip || '255.255.255.255'); }
+      catch (e) { if (!c.ip || !c.did) throw e; link = await hello('255.255.255.255'); }
+    }
+    const l = link, id = msgId = msgId % 9999 + 1;
+    const x = crypto.createCipheriv('aes-128-cbc', key, iv);
+    const body = Buffer.concat([x.update(JSON.stringify({ id, method, params }) + '\0'), x.final()]);
+    const head = Buffer.alloc(16);
+    head.writeUInt16BE(0x2131, 0); head.writeUInt16BE(32 + body.length, 2); head.writeUInt32BE(l.did, 8);
+    head.writeUInt32BE((l.stamp + Math.floor((Date.now() - l.at) / 1000) + 1) >>> 0, 12);
+    try {
+      const out = await udp(l.ip, Buffer.concat([head, md5(head, token, body), body]), ms || 4000, m => {
+        if (m.length <= 32) return undefined;
+        let r;
+        try {
+          const d = crypto.createDecipheriv('aes-128-cbc', key, iv);
+          r = JSON.parse(Buffer.concat([d.update(m.subarray(32)), d.final()]).toString().replace(/\0+$/, ''));
+        } catch (e) { throw new Error('Chave errada'); }
+        if (r.id !== id) return undefined;
+        if (r.error) throw new Error(name + ' recusou o pedido');
+        return r.result;
+      });
+      if (c.did !== l.did) { c.did = l.did; save(); }
+      return out;
+    } catch (e) {
+      link = null;
+      // "sent": o pedido saiu, mas não se sabe se foi cumprido
+      throw e.message === SILENT ? Object.assign(new Error('Sem resposta. Confirma a chave'), { sent: true }) : e;
+    }
+  }
+  return {
+    // Um pedido de cada vez, para as respostas não se misturarem
+    call: (m, p, ms) => (line = line.catch(() => {}).then(() => send(m, p || [], ms))),
+    reset() { link = null; }
+  };
+}
+const vacuum = device('O aspirador', () => db.vac), feeder = device('O dispensador', () => db.food);
+
+/* ---------- Aspirador ---------- */
+let cache = null;
 const STATES = {
   1: 'cleaning', 4: 'cleaning', 5: 'cleaning', 7: 'cleaning', 11: 'cleaning', 16: 'cleaning', 17: 'cleaning', 18: 'cleaning',
   6: 'returning', 15: 'returning', 8: 'docked', 100: 'docked', 2: 'idle', 3: 'idle', 10: 'paused', 9: 'error', 12: 'error',
@@ -146,8 +177,8 @@ const STATES = {
 async function vacStatus() {
   if (cache && Date.now() - cache.at < 5000) return cache.v;
   // Uma segunda tentativa, porque no Wi-Fi perdem-se pacotes
-  const r = (await call('get_status').catch(() => call('get_status')))[0];
-  const v = { state: STATES[r.state] || 'unknown', battery: r.battery, error: r.error_code || 0, code: r.state, partial: r.in_cleaning };
+  const r = (await vacuum.call('get_status').catch(() => vacuum.call('get_status')))[0];
+  const v = { state: STATES[r.state] || 'unknown', battery: r.battery, error: r.error_code || 0, code: r.state, partial: r.in_cleaning, secs: r.clean_time };
   cache = { at: Date.now(), v };
   return v;
 }
@@ -160,8 +191,62 @@ async function vacCmd(c) {
     M.start = [s.state === 'paused' && s.partial === 2 ? 'resume_zoned_clean' : s.state === 'paused' && s.partial === 3 ? 'resume_segment_clean' : 'app_start'];
   }
   if (!Object.hasOwn(M, c)) throw bad('Pedido desconhecido');
-  await call(...M[c]);
+  await vacuum.call(...M[c]);
   cache = null;
+}
+
+/* ---------- Dispensador de comida ---------- */
+const PORTIONS = 4;
+// Cada modelo tem comandos próprios. Números "serviço.propriedade" de miot-spec.org.
+// level: 0 normal, 1 a acabar, 2 vazio. "arg" é o parâmetro das porções.
+const FEEDERS = {
+  'mmgg.feeder.petfeeder': { old: true },
+  'mmgg.feeder.fi1': { level: [2, 6], arg: 5 }, 'mmgg.feeder.inland': { level: [2, 6], arg: 5 },
+  'xiaomi.feeder.iv2001': { level: [2, 6], stuck: [2, 10], eaten: [2, 18], arg: 8, target: [2, 7] },
+  'xiaomi.feeder.pi2001': { level: [2, 6], stuck: [2, 10], eaten: [2, 18], arg: 8, target: [2, 7] },
+  'xiaomi.feeder.iv2002': { level: [2, 6], stuck: [2, 11], arg: 5 }
+};
+let foodCache = null, feeding = false;
+const ask = (m, p) => feeder.call(m, p).catch(() => feeder.call(m, p)); // só para leituras
+async function feederModel() {
+  if (!db.food.model) { db.food.model = String((await ask('miIO.info')).model || ''); save(); }
+  if (!Object.hasOwn(FEEDERS, db.food.model)) throw new Error('Modelo ainda não suportado: ' + db.food.model);
+  return FEEDERS[db.food.model];
+}
+async function prop(p) {
+  if (!p) return undefined;
+  const r = (await ask('get_properties', [{ did: p.join('-'), siid: p[0], piid: p[1] }]))[0];
+  return r && !r.code ? r.value : undefined;
+}
+async function foodStatus() {
+  if (foodCache && Date.now() - foodCache.at < 20000) return foodCache.v;
+  const m = await feederModel(), v = {};
+  if (m.old) v.level = (await ask('getprops'))[0];
+  else { v.level = await prop(m.level); v.stuck = !!(await prop(m.stuck)); v.eaten = await prop(m.eaten); }
+  foodCache = { at: Date.now(), v };
+  return v;
+}
+async function feed() {
+  if (feeding || Date.now() - fedToday().at < 15000) throw bad('Já saiu comida agora mesmo');
+  feeding = true;
+  try {
+    const m = await feederModel();
+    // Nestes modelos a quantidade manual predefinida pode ser maior: fica igual à pedida
+    if (m.target) await feeder.call('set_properties', [{ did: 'alvo', siid: m.target[0], piid: m.target[1], value: PORTIONS }]).catch(() => {});
+    // Enviado uma única vez. Repetir sem certeza podia dar comida a dobrar.
+    let r;
+    try {
+      r = m.old ? await feeder.call('outfood', [PORTIONS], 8000)
+        : await feeder.call('action', { did: 'comida', siid: 2, aiid: 1, in: [{ piid: m.arg, value: PORTIONS }] }, 8000);
+    } catch (e) {
+      if (!e.sent) throw e;
+      Object.assign(fedToday(), { at: Date.now(), unsure: true }); save();
+      throw new Error('Sem confirmação. Vê a taça antes de repetir');
+    }
+    if (m.old ? !(r && r[0] === 'ok') : !r || r.code) throw new Error('O dispensador recusou o pedido');
+    const f = fedToday();
+    Object.assign(f, { n: f.n + PORTIONS, at: Date.now(), unsure: false }); save();
+  } finally { feeding = false; foodCache = null; }
 }
 
 /* ---------- Atualizações (GitHub) ---------- */
@@ -258,6 +343,11 @@ async function route(req, res) {
       if (!db.vac.token) throw bad('Por ligar');
       if (req.method === 'GET') return json(200, await vacStatus());
       if (req.method === 'POST') { await vacCmd((await readBody(req)).cmd); return json(200, {}); }
+    }
+    if (url === '/api/food') {
+      if (!db.food.token) throw bad('Por ligar');
+      if (req.method === 'GET') return json(200, await foodStatus());
+      if (req.method === 'POST') { await feed(); return json(200, pub()); }
     }
     json(404, { error: 'Não encontrado' });
   } catch (e) { if (!res.headersSent) json(e.status || 502, { error: e.message }); }

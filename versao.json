@@ -1,9 +1,9 @@
 {
- "versao": 4,
- "notas": "O hub deixa de manter o ecrã ligado: agora é o tablet que o desliga, e volta com duplo toque.",
+ "versao": 5,
+ "notas": "Blocos Aspirador e Comida, com dispensador das gatas e tempo de limpeza.",
  "ficheiros": {
-  "server.js": "4628b63c62ee05de727e775c5e8e0d8baab4e3f843debcd7be764ae532f0d918",
-  "index.html": "b68b03d2b05a49be881de8353c5223d53806b60c52febaece7b117798944bcf2",
+  "server.js": "92f03a381160e83dd07633b75a7294210cdf32eb42b7d6058ff4682fe4016048",
+  "index.html": "0f60d2097160db695740e87e2ede8961ca6debc957d50a44cbf4e02249c84088",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

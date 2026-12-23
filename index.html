@@ -96,11 +96,17 @@ svg{display:block}
 .foot-line{font-size:17px;color:#6e6e73;border-top:1px solid #dcdce0;padding-top:18px}
 .foot-line b{color:#1d1d1f;font-weight:600}
 
-/* Xiaomi */
-#xiaomi{flex:1 1 0%;margin-left:20px;display:flex;flex-direction:column}
-#robot{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-#robot b{font-size:30px;font-weight:600;letter-spacing:-.6px;margin-top:22px}
-#robot span{font-size:18px;color:#6e6e73;margin-top:4px}
+/* Aspirador e comida: duas metades iguais */
+.half{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;padding-top:20px;padding-bottom:24px}
+.half+.half{margin-top:20px}
+.info{flex:1 1 0%;min-height:0;display:flex;align-items:center}
+.info svg{flex:0 0 auto;margin-right:22px}
+.info b{display:block;font-size:30px;font-weight:600;letter-spacing:-.6px;line-height:1.2}
+.info span{display:block;font-size:18px;line-height:1.35;color:#6e6e73;margin-top:3px}
+.half .btn{font-size:18px;padding:0 6px}
+.tag{font-size:16px;font-weight:600;border-radius:16px;padding:6px 14px;background:#ffe8c7;color:#7a4100}
+.tag.bad{background:#fdecee;color:#c4001a}
+#low{position:absolute;left:24px;top:5px;height:34px;line-height:34px;padding:0 16px;border-radius:17px}
 .btn{display:block;width:100%;min-height:54px;border-radius:27px;background:#e3e3e8;font-size:19px;font-weight:500;text-align:center;padding:0 14px}
 .btn.blue{background:#0071e3;color:#fff}
 .btn.red{background:#fff;color:#c4001a}
@@ -140,7 +146,6 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 @media (orientation:portrait){
   .screen{flex-direction:column}
   .col{margin:20px 0 0}
-  #xiaomi{margin:20px 0 0}
   #now{flex:0 0 auto}
   #fc{margin-top:20px}
 }
@@ -162,22 +167,30 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       </div>
     </div>
   </section>
-  <section class="screen" aria-label="Energia e Xiaomi">
+  <section class="screen" aria-label="Energia, aspirador e comida">
     <div class="block" id="energy">
       <div class="head"><h2>Energia</h2><span class="status" id="enStatus"></span></div>
       <div class="nums" id="enNums"></div>
       <div id="bars"></div>
       <div class="foot-line" id="enFoot"></div>
     </div>
-    <div class="block" id="xiaomi">
-      <div class="head"><h2>Xiaomi</h2><span class="status" id="vacStatus"></span></div>
-      <div id="robot"></div>
-      <div id="vacBtns"></div>
+    <div class="col">
+      <div class="block half">
+        <div class="head"><h2>Aspirador</h2><span class="status" id="vacStatus"></span></div>
+        <div class="info" id="robot"></div>
+        <div id="vacBtns"></div>
+      </div>
+      <div class="block half">
+        <div class="head"><h2>Comida</h2><span id="foodStatus"></span></div>
+        <div class="info" id="food"></div>
+        <div id="foodBtns"></div>
+      </div>
     </div>
   </section>
 </div></div>
 <div id="foot">
   <span id="off" class="hidden">Servidor parado. Abre o Termux</span>
+  <button id="low" class="hidden" data-a="go" data-v="1"></button>
   <button class="dot on" data-a="go" data-v="0" aria-label="Ecrã 1"><i></i></button><button class="dot" data-a="go" data-v="1" aria-label="Ecrã 2"><i></i></button>
   <button id="gear" data-a="settings" aria-label="Definições"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg></button>
 </div>
@@ -188,7 +201,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 4; // versão, preenchida por construir.py
+  var V = 5; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -196,7 +209,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   // O dia das tarefas só muda às 4h: um comprimido da noite tomado à 00:30 ainda conta para a véspera.
   var DAY_START = 4;
   var S, page = 0, weather = null, wxAt = 0, awakeUntil = 0;
-  var energy = null, power = null, vac = null, vacErr = '';
+  var energy = null, power = null, vac = null, vacErr = '', food = null, foodErr = '', feeding = false;
   var Q = [], busy = false, ver = 0, offline = false;
 
   function $(id) { return document.getElementById(id); }
@@ -212,6 +225,8 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   function load() {
     var def = { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 };
     S = read(KEY) || { tasks: ['Comprimido da manhã', 'Comprimido da noite'], done: { day: '', items: {} }, notes: [], set: def, vac: { ip: '', ready: false } };
+    if (!S.food) S.food = { ip: '', ready: false, model: '' };
+    if (!S.fed) S.fed = { day: '', n: 0, at: 0 };
     Q = read(QKEY) || [];
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(QKEY, JSON.stringify(Q)); } catch (e) {} }
@@ -219,12 +234,13 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   /* ---------- Sincronização ----------
      Cada alteração aparece logo e entra numa fila. Se o servidor estiver parado, segue quando ele voltar. */
   function op(o) { Q.push(o); ver++; save(); flush(); }
-  function setOffline(v) { offline = v; $('off').className = v ? '' : 'hidden'; }
+  function setOffline(v) { offline = v; $('off').className = v ? '' : 'hidden'; renderFood(); }
   function adopt(d) {
-    var city = S.set.lat + ',' + S.set.lon, was = S.vac.ready;
+    var city = S.set.lat + ',' + S.set.lon, was = S.vac.ready, wasFood = S.food.ready;
     S = d; save(); setOffline(false); checkVersion(); renderTasks(); renderNotes(); renderEnergy(); tick();
     if (city !== S.set.lat + ',' + S.set.lon) loadWeather();
     if (was !== S.vac.ready) loadVac();
+    if (wasFood !== S.food.ready) loadFood(); else renderFood();
   }
   // O servidor já tem outra versão: recarrega, uma vez por versão, quando não houver uma janela aberta
   function checkVersion() {
@@ -351,9 +367,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   }
 
   /* ---------- Pedidos ---------- */
-  function request(method, url, body, cb) {
+  function request(method, url, body, cb, ms) {
     var x = new XMLHttpRequest();
-    x.open(method, url, true); x.timeout = 15000;
+    x.open(method, url, true); x.timeout = ms || 15000;
     if (method === 'POST') { x.setRequestHeader('Content-Type', 'application/json'); x.setRequestHeader('X-Hub', '1'); }
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
@@ -432,27 +448,66 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     setHtml('enFoot', 'Últimos 7 dias: <b>' + num(week, 1) + ' kWh</b>' + (S.set.kwhPrice > 0 ? ', cerca de <b>' + num(week * S.set.kwhPrice, 2) + ' €</b> a ' + String(S.set.kwhPrice).replace('.', ',') + ' €/kWh' : ''));
   }
 
-  /* ---------- Xiaomi ---------- */
+  /* ---------- Aspirador ---------- */
   var VS = { cleaning: 'A limpar', docked: 'Na base', returning: 'A voltar à base', idle: 'Parado', paused: 'Em pausa', error: 'Precisa de ajuda', updating: 'A atualizar', unavailable: 'Desligado', unknown: 'Desconhecido' };
   function loadVac() {
     if (!S.vac.ready) { vac = null; vacErr = ''; renderVac(); return; }
     request('GET', '/api/vac', null, function (err, d) { vacErr = err || ''; vac = d; renderVac(); });
   }
+  function mins(s) { var m = Math.floor(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60) + ' min'; }
   function renderVac() {
     var st = vac ? vac.state : '', on = st === 'cleaning' || st === 'returning', off = vac ? '' : ' disabled';
     var led = st === 'cleaning' ? '#34c759' : st === 'error' ? '#ff3b30' : '#c7c7cc';
     $('vacStatus').className = 'status' + (vacErr ? ' err' : ''); setHtml('vacStatus', esc(vacErr));
-    setHtml('robot', '<svg width="190" height="190" viewBox="0 0 190 190" aria-hidden="true"><circle cx="95" cy="95" r="90" fill="#fff" stroke="#dcdce0" stroke-width="2"/><path d="M22 72a77 77 0 0 1 146 0" fill="none" stroke="#e3e3e8" stroke-width="3"/><circle cx="95" cy="84" r="27" fill="#f5f5f7" stroke="#dcdce0" stroke-width="2"/><circle cx="95" cy="84" r="13" fill="#e3e3e8"/><rect x="83" y="134" width="24" height="7" rx="3.500" fill="' + led + '"/></svg>' +
-      '<b>' + (vac ? VS[st] || VS.unknown : S.vac.ready ? (vacErr ? 'Sem ligação' : 'A ligar…') : 'Por ligar') + '</b><span>' +
-      (vac ? 'Aspirador, bateria ' + Math.round(vac.battery) + '%' + (vac.error ? ', erro ' + vac.error : '') : S.vac.ready ? 'Aspirador' : 'Junta a chave do aspirador nas definições') + '</span>');
-    setHtml('vacBtns', (on ? '<button class="btn blue" data-a="vac" data-v="pause"' + off + '>Pausa</button>' : '<button class="btn blue" data-a="vac" data-v="start"' + off + '>' + (st === 'paused' ? 'Continuar' : 'Limpar') + '</button>') +
-      '<div class="pair"><button class="btn" data-a="vac" data-v="return_to_base"' + off + '>Ir para a base</button><button class="btn" data-a="vac" data-v="locate"' + off + '>Localizar</button></div>');
+    setHtml('robot', '<svg width="104" height="104" viewBox="0 0 190 190" aria-hidden="true"><circle cx="95" cy="95" r="90" fill="#fff" stroke="#dcdce0" stroke-width="2"/><path d="M22 72a77 77 0 0 1 146 0" fill="none" stroke="#e3e3e8" stroke-width="3"/><circle cx="95" cy="84" r="27" fill="#f5f5f7" stroke="#dcdce0" stroke-width="2"/><circle cx="95" cy="84" r="13" fill="#e3e3e8"/><rect x="83" y="134" width="24" height="7" rx="3.500" fill="' + led + '"/></svg>' +
+      '<div><b>' + (vac ? VS[st] || VS.unknown : S.vac.ready ? (vacErr ? 'Sem ligação' : 'A ligar…') : 'Por ligar') + '</b><span>' +
+      (vac ? ((st === 'cleaning' || st === 'paused') && vac.secs >= 0 ? 'Tempo de limpeza: ' + mins(vac.secs) + '</span><span>' : '') + 'Bateria ' + Math.round(vac.battery) + '%' + (vac.error ? ', erro ' + vac.error : '') : S.vac.ready ? '' : 'Junta a chave do aspirador nas definições') + '</span></div>');
+    setHtml('vacBtns', '<div class="pair">' + (on ? '<button class="btn blue" data-a="vac" data-v="pause"' + off + '>Pausa</button>' : '<button class="btn blue" data-a="vac" data-v="start"' + off + '>' + (st === 'paused' ? 'Continuar' : 'Limpar') + '</button>') +
+      '<button class="btn" data-a="vac" data-v="return_to_base"' + off + '>Ir para a base</button><button class="btn" data-a="vac" data-v="locate"' + off + '>Localizar</button></div>');
   }
   function vacCmd(c) {
     request('POST', '/api/vac', { cmd: c }, function (err) {
       if (err) toast('O aspirador não recebeu o pedido: ' + err);
       else { toast('Pedido enviado'); setTimeout(loadVac, 2000); }
     });
+  }
+
+  /* ---------- Comida ---------- */
+  var PORTIONS = 4;
+  function loadFood() {
+    if (!S.food.ready) { food = null; foodErr = ''; renderFood(); return; }
+    request('GET', '/api/food', null, function (err, d) { foodErr = err || ''; food = d || food; renderFood(); }, 40000);
+  }
+  function fed() { return S.fed.day === key(new Date()) ? S.fed : { n: 0, at: 0 }; }
+  function renderFood() {
+    var f = fed(), lv = food ? food.level : 0, low = S.food.ready && lv > 0, t = lv === 2 ? 'Vazio' : 'Quase vazio';
+    $('foodStatus').className = low || (food && food.stuck) ? 'tag' + (lv === 2 || (food && food.stuck) ? ' bad' : '') : 'status' + (foodErr ? ' err' : '');
+    setHtml('foodStatus', food && food.stuck ? 'Comida presa' : low ? t : esc(foodErr));
+    $('low').className = low && !offline ? 'tag' + (lv === 2 ? ' bad' : '') : 'hidden';
+    setHtml('low', lv === 2 ? 'O dispensador das gatas está vazio' : 'A comida das gatas está a acabar');
+    setHtml('food', '<svg width="104" height="104" viewBox="0 0 104 104" fill="none" aria-hidden="true"><path d="M30 8h44l6 50H24z" fill="#fff" stroke="#dcdce0" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="' + (lv === 2 ? '' : lv === 1 ? 'M26.500 48h51l1 8h-53z' : 'M31 22h42l4.500 34h-51z') + '" fill="' + (lv === 1 ? '#ff9f0a' : '#d9a066') + '"/><path d="M44 60h16l4 12H40z" fill="#e3e3e8"/><path d="M14 74h76l-8 20a4 4 0 0 1-4 3H26a4 4 0 0 1-4-3z" fill="#fff" stroke="#dcdce0" stroke-width="2" stroke-linejoin="round"/></svg>' +
+      (S.food.ready ? '<div><b>' + f.n + (f.n === 1 ? ' porção' : ' porções') + '</b><span>Dadas hoje pelo hub' + (f.at && !f.unsure ? ', às ' + hhmm(new Date(f.at)) : '') + '</span>' +
+        (f.unsure ? '<span>Pedido das ' + hhmm(new Date(f.at)) + ' por confirmar</span>' : '') +
+        (food && food.eaten >= 0 ? '<span>Comeram ' + Math.round(food.eaten) + ' g hoje</span>' : '') + '</div>'
+        : '<div><b>Por ligar</b><span>Junta a chave do dispensador nas definições</span></div>'));
+    setHtml('foodBtns', '<button class="btn blue" data-a="feed"' + (S.food.ready && !feeding ? '' : ' disabled') + '>' + (feeding ? 'A dar comida…' : 'Dar ' + PORTIONS + ' porções') + '</button>');
+  }
+  function feedNow() {
+    feeding = true; renderFood();
+    request('POST', '/api/food', {}, function (err, d, code) {
+      feeding = false;
+      if (d) { ver++; if (!Q.length) adopt(d); toast('Saíram ' + PORTIONS + ' porções'); }
+      else { toast(code === 0 ? 'Sem confirmação. Vê a taça antes de repetir' : err); sync(); }
+      renderFood(); setTimeout(loadFood, 3000);
+    }, 40000);
+  }
+  function feed() {
+    var f = fed();
+    if (feeding) return;
+    // Evita que duas pessoas deem a mesma refeição
+    if (f.at && Date.now() - f.at < 3600000) sheet('<h3>Dar mais ' + PORTIONS + ' porções?</h3><p>' + (f.unsure ? 'O pedido das ' + hhmm(new Date(f.at)) + ' ficou por confirmar. Vê primeiro a taça.' : 'Já saiu comida às ' + hhmm(new Date(f.at)) + '.') + '</p>' + pair('Dar mais', 'blue'), feedNow);
+    else feedNow();
   }
 
   /* ---------- Definições ---------- */
@@ -465,24 +520,28 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       '<h4>Aspirador</h4>' +
       field('vacToken', 'Chave (token)', '', 'type="password" autocomplete="off" placeholder="' + (S.vac.ready ? 'Guardada. Escreve só para a mudar' : '32 caracteres') + '"') +
       field('vacIp', 'Endereço IP', S.vac.ip, 'placeholder="192.168.1.…"') +
+      '<h4>Dispensador de comida</h4>' +
+      field('foodToken', 'Chave (token)', '', 'type="password" autocomplete="off" placeholder="' + (S.food.ready ? 'Guardada. Escreve só para a mudar' : '32 caracteres') + '"') +
+      field('foodIp', 'Endereço IP', S.food.ip, 'placeholder="192.168.1.…"') +
+      (S.food.model ? '<p class="hint" style="margin-top:10px">Modelo: ' + esc(S.food.model) + '</p>' : '') +
       '<h4>Energia</h4>' + field('kwhPrice', 'Preço por kWh, em euros', String(s.kwhPrice).replace('.', ',')) +
       field('cycleDay', 'Dia em que começa o mês de faturação', s.cycleDay, 'type="number" min="1" max="31"') +
       '<h4>Ecrã</h4><button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
   }
   function saveSettings() {
-    var city = trim($('f_city').value), seen = {}, token = trim($('f_vacToken').value).toLowerCase(), s = {}, k;
-    if (token && !/^[0-9a-f]{32}$/.test(token)) { toast('A chave tem 32 caracteres (0-9, a-f)'); return false; }
+    var city = trim($('f_city').value), seen = {}, token = trim($('f_vacToken').value).toLowerCase(), ftoken = trim($('f_foodToken').value).toLowerCase(), s = {}, k;
+    if ((token && !/^[0-9a-f]{32}$/.test(token)) || (ftoken && !/^[0-9a-f]{32}$/.test(ftoken))) { toast('A chave tem 32 caracteres (0-9, a-f)'); return false; }
     for (k in S.set) s[k] = S.set[k];
     s.kwhPrice = parseFloat($('f_kwhPrice').value.replace(',', '.')) || 0;
     s.cycleDay = Math.max(1, Math.min(31, parseInt($('f_cycleDay').value, 10) || 1));
     s.night = $('f_night').checked;
-    var o = { op: 'settings', set: s, vacIp: trim($('f_vacIp').value), vacToken: token,
+    var o = { op: 'settings', set: s, vacIp: trim($('f_vacIp').value), vacToken: token, foodIp: trim($('f_foodIp').value), foodToken: ftoken,
       tasks: $('f_tasks').value.split('\n').map(trim).filter(function (t) { if (!t || seen['$' + t]) return false; seen['$' + t] = 1; return true; }) };
     function send() {
       request('POST', '/api/op', o, function (err, d) {
         if (err) { toast('Não ficou guardado: ' + err); return; }
         ver++; if (!Q.length) adopt(d);
-        toast('Guardado'); vac = null; loadVac();
+        toast('Guardado'); vac = null; loadVac(); food = null; loadFood();
       });
     }
     if (!city || city === S.set.city) { send(); return; }
@@ -522,7 +581,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     awakeUntil = Date.now() + 60000;
-    tick(); renderNotes(); sync(); loadVac();
+    tick(); renderNotes(); sync(); loadVac(); loadFood();
     if (Date.now() - wxAt > 1800000) loadWeather();
   }, false);
 
@@ -577,7 +636,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
   /* ---------- Toques ---------- */
   var A = {
-    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
+    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
     ok: function () { if (!onOk || onOk() !== false) closeSheet(); }
   };
   document.addEventListener('click', function (e) {
@@ -593,12 +652,13 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
   /* ---------- Arranque ---------- */
   load(); renderTasks(); renderNotes(); renderEnergy(); tick(); go(0);
-  loadWeather(); loadEnergy(); loadVac(); sync();
+  loadWeather(); loadEnergy(); loadVac(); loadFood(); sync();
   if (LOCAL && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js')['catch'](function () {});
   setInterval(sync, 5000);
   setInterval(tick, 1000);
   setInterval(renderNotes, 60000);
   setInterval(loadVac, 15000);
+  setInterval(loadFood, 60000);
   setInterval(loadEnergy, 300000);
   setInterval(loadWeather, 1800000);
 })();
