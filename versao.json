@@ -1,9 +1,9 @@
 {
- "versao": 7,
- "notas": "Bloco do Spotify no ecrã principal, com controlos e playlists. Os recados passam para a esquerda.",
+ "versao": 8,
+ "notas": "Controlo de volume no bloco do Spotify.",
  "ficheiros": {
-  "server.js": "4457c6f289ec7d2e975534468f0e1b1590129b3b0c6f8a04eed125c1a870f71d",
-  "index.html": "5651d1a3e785d1413e425cb9e5f9c493fd5e7b5df9c13b1651036c0e6614d06a",
+  "server.js": "5edff8203bec9c792460f7f01020d688af34f2ca510aa76e97b54b823dc85c40",
+  "index.html": "c8530e0da522a1cc9cf37aac25646ecc32663d51f17bea39fcf621c0380caa84",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

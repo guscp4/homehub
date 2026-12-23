@@ -92,6 +92,12 @@ svg{display:block}
 .ctl.big{width:60px;border-radius:30px;background:#1d1d1f;color:#fff;margin:0 22px}
 .ctl:active{opacity:.6}
 .ctl[disabled]{opacity:.35}
+.vol{display:flex;align-items:center;flex:0 0 auto;height:48px;margin-top:8px;color:#6e6e73;font-size:16px}
+.vol svg{flex:0 0 auto}
+.vol input{-webkit-appearance:none;appearance:none;flex:1 1 0%;min-width:0;height:48px;margin:0 14px;background:none;touch-action:none}
+.vol input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,#1d1d1f var(--v),#dcdce0 var(--v))}
+.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:14px;background:#fff;border:1px solid #c7c7cc;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.vol .n{width:44px;text-align:right}
 .chip{display:inline-block;min-height:44px;border-radius:22px;background:#e3e3e8;padding:0 18px;font-size:17px;margin:0 8px 8px 0}
 .chip.on{background:#1d1d1f;color:#fff}
 .pl{display:flex;align-items:center;width:100%;min-height:68px;font-size:19px}
@@ -228,7 +234,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 7; // versão, preenchida por construir.py
+  var V = 8; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -237,7 +243,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   var DAY_START = 4;
   var S, page = 0, weather = null, wxAt = 0, awakeUntil = 0;
   var energy = null, power = null, vac = null, vacErr = '', food = null, foodErr = '', feeding = false;
-  var song = null, songErr = '', songAt = 0;
+  var song = null, songErr = '', songAt = 0, volDrag = false, volHold = 0;
   var Q = [], busy = false, ver = 0, offline = false;
 
   function $(id) { return document.getElementById(id); }
@@ -549,7 +555,10 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   function loadSong() {
     songAt = Date.now();
     if (!S.sp.ready) { song = null; songErr = ''; renderSong(); return; }
-    request('GET', '/api/spotify', null, function (err, d) { songErr = err || ''; song = d; songAt = Date.now(); renderSong(); });
+    request('GET', '/api/spotify', null, function (err, d) {
+      // Logo a seguir a mexer, o Spotify ainda pode devolver o volume antigo
+      if (d && song && song.vol >= 0 && d.vol >= 0 && d.device === song.device && Date.now() < volHold) d.vol = song.vol;
+      songErr = err || ''; song = d; songAt = Date.now(); renderSong(); });
   }
   // Pergunta mais vezes com música a tocar, e só com o ecrã ligado: o Spotify limita os pedidos
   function songTick() {
@@ -559,6 +568,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   }
   function ctl(c, label, path, cls, off) { return '<button class="ctl' + cls + '" data-a="sp" data-v="' + c + '" aria-label="' + label + '"' + (off ? ' disabled' : '') + '><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + path + '"/></svg></button>'; }
   function renderSong() {
+    if (volDrag) return; // não trocar a barra debaixo do dedo
     var s = song, on = s && s.on, h;
     if (!S.sp.ready) {
       h = HEAD + '<div class="what">' + art('') + '<span class="t"><span>' + (S.sp.id ? 'Falta autorizar a conta' : 'Junta o Client ID nas definições') + '</span></span></div>' +
@@ -569,10 +579,29 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
         (on && s.title ? '<span class="dv">Em ' + esc(s.device) + '</span>' : '') + '</span></button>' +
         '<div class="ctls">' + ctl('previous', 'Anterior', 'M6 5h2.500v14H6zM20 5v14L9.500 12z', '', !on) +
         (on && s.playing ? ctl('pause', 'Pausa', 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', ' big') : ctl('play', 'Tocar', 'M8 4.500v15l12-7.500z', ' big', !s)) +
-        ctl('next', 'Seguinte', 'M15.500 5H18v14h-2.500zM4 5v14l10.500-7z', '', !on) + '</div>';
+        ctl('next', 'Seguinte', 'M15.500 5H18v14h-2.500zM4 5v14l10.500-7z', '', !on) + '</div>' +
+        (!on ? '' : typeof s.vol !== 'number' ? '<div class="vol" style="justify-content:center">O volume muda-se no próprio aparelho</div>' :
+          '<div class="vol"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>' +
+          '<input type="range" id="vol" min="0" max="100" value="' + s.vol + '" style="--v:' + s.vol + '%" aria-label="Volume"><span class="n">' + s.vol + '%</span></div>');
     }
     setHtml('spotify', h);
   }
+  function isVol(e) { return e.target.id === 'vol'; }
+  document.addEventListener('input', function (e) {
+    if (!isVol(e)) return;
+    volDrag = true; e.target.style.setProperty('--v', e.target.value + '%'); e.target.nextSibling.innerHTML = e.target.value + '%';
+  }, false);
+  // Só envia ao largar, para não gastar pedidos ao Spotify
+  document.addEventListener('change', function (e) {
+    if (!isVol(e) || !song) return;
+    volDrag = false; volHold = Date.now() + 4000; song.vol = +e.target.value; renderSong();
+    request('POST', '/api/spotify', { cmd: 'volume', vol: song.vol }, function (err) {
+      if (err) { toast(err); volHold = 0; loadSong(); }
+    });
+  }, false);
+  // Arrastar a barra não pode mudar de ecrã
+  ['touchstart', 'touchmove', 'mousedown'].forEach(function (t) { $('spotify').addEventListener(t, function (e) { if (isVol(e)) e.stopPropagation(); }, false); });
+  ['touchend', 'touchcancel', 'mouseup'].forEach(function (t) { document.addEventListener(t, function () { if (volDrag) setTimeout(function () { volDrag = false; }, 300); }, false); });
   function songCmd(o) {
     request('POST', '/api/spotify', o, function (err, d, code) {
       if (code === 409) { openLists(); return; }
@@ -740,6 +769,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   document.addEventListener('keydown', function (e) {
     if (e.keyCode === 9) document.documentElement.className = 'kb';
     if ($('overlay').className === '') { if (e.keyCode === 27) closeSheet(); return; }
+    if (isVol(e)) return;
     if (e.keyCode === 37) go(page - 1);
     if (e.keyCode === 39) go(page + 1);
   }, false);

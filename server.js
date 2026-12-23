@@ -339,6 +339,8 @@ async function spNow() {
   if (v.on) {
     const i = d.item;
     v.playing = !!d.is_playing; v.device = d.device.name || '';
+    // Alguns aparelhos (iPhone, por exemplo) não deixam mudar o volume à distância
+    v.vol = d.device.supports_volume === false || typeof d.device.volume_percent !== 'number' ? null : d.device.volume_percent;
     v.title = i ? i.name : d.currently_playing_type === 'ad' ? 'Anúncio' : '';
     v.by = i ? (i.artists || []).map(a => a.name).join(', ') || (i.show && i.show.name) || '' : '';
     v.img = i ? pic((i.album || i.show || i).images, 200) : '';
@@ -359,6 +361,7 @@ async function spCmd(o) {
   if (o.cmd === 'play') await sp('PUT', '/me/player/play');
   else if (o.cmd === 'pause') await sp('PUT', '/me/player/pause');
   else if (o.cmd === 'next' || o.cmd === 'previous') await sp('POST', '/me/player/' + o.cmd);
+  else if (o.cmd === 'volume' && Number.isInteger(o.vol) && o.vol >= 0 && o.vol <= 100) await sp('PUT', '/me/player/volume?volume_percent=' + o.vol);
   else if (o.cmd === 'move' && dev) await sp('PUT', '/me/player', { device_ids: [dev], play: true });
   else if (o.cmd === 'list' && dev && /^spotify:[\w:]+$/.test(o.uri)) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { context_uri: o.uri });
   else throw bad('Pedido desconhecido');
