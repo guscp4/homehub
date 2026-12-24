@@ -48,8 +48,11 @@ svg{display:block}
 #now{flex:0 0 auto;margin-bottom:20px;padding:26px 30px}
 #date{font-size:26px;font-weight:600;letter-spacing:-.4px}
 #clock{font-size:120px;font-weight:600;line-height:1;letter-spacing:-3px;margin:4px 0 0 -6px;white-space:nowrap}
-#wxNow{display:flex;align-items:center;margin-top:14px;min-height:64px}
-#wxNow .t{font-size:54px;font-weight:500;letter-spacing:-2px;line-height:1;margin:0 18px 0 14px}
+#top{display:flex;align-items:center;justify-content:space-between}
+#top .l{flex:0 0 auto}
+#wxNow{flex:0 1 auto;min-width:0;margin-left:16px}
+#wxNow .r{display:flex;align-items:center;margin-bottom:6px}
+#wxNow .t{font-size:54px;font-weight:500;letter-spacing:-2px;line-height:1;margin-left:12px}
 #wxNow .d{font-size:18px;line-height:1.35}
 #wxNow .mm b{font-weight:600}
 #fc{display:flex;margin-top:16px}
@@ -179,7 +182,10 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 /* Safari com barras visíveis: menos altura */
 @media (max-height:700px){
   #clock{font-size:92px}
-  #wxNow{margin-top:6px}
+  #wxNow .r{margin-bottom:2px}
+  #wxNow .r svg{width:50px;height:50px}
+  #wxNow .t{font-size:48px}
+  #wxNow .d{font-size:17px;line-height:1.3}
   #fc{margin-top:8px}
   #spotify .art{width:116px;height:116px}
   .task{min-height:60px}
@@ -201,8 +207,8 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   <section class="screen" aria-label="Início">
     <div class="col left">
       <div class="block" id="now">
-        <div><div id="date"></div><div id="clock"></div></div>
-        <div><div id="wxNow"><span class="grey">A carregar o tempo…</span></div><div id="fc"></div></div>
+        <div id="top"><div class="l"><div id="date"></div><div id="clock"></div></div><div id="wxNow"><span class="grey">A carregar o tempo…</span></div></div>
+        <div id="fc"></div>
       </div>
       <div class="block" id="notes">
         <div class="head"><div id="noteTabs"></div><button class="add" data-a="newNote" id="addNote" aria-label="Novo recado"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 3v16M3 11h16"/></svg></button></div>
@@ -248,7 +254,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 16; // versão, preenchida por construir.py
+  var V = 17; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -564,7 +570,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       h += '<div class="day"><span class="grey">' + DC[new Date(+p[0], p[1] - 1, +p[2]).getDay()] + '</span>' + icon(D.icon, 34) +
         '<span class="grey">' + Math.round(D.min) + '°</span> <b>' + Math.round(D.max) + '°</b></div>';
     }
-    setHtml('wxNow', icon(c.look[0], 64) + '<div class="t">' + T + '°</div><div class="d">' + c.look[1] + t + '<span class="grey">' + esc(S.set.city) + ' · ' + weather.src + '</span></div>');
+    setHtml('wxNow', '<div class="r">' + icon(c.look[0], 60) + '<div class="t">' + T + '°</div></div><div class="d">' + c.look[1] + t + '<span class="grey">' + esc(S.set.city) + ' · ' + weather.src + '</span></div>');
     setHtml('fc', h);
   }
 
