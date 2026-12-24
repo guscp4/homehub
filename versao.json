@@ -1,9 +1,9 @@
 {
- "versao": 15,
- "notas": "A barra de volume volta a ser contínua, com os mesmos níveis.",
+ "versao": 16,
+ "notas": "Lista de compras junto aos Recados, pronta para ler no telemóvel.",
  "ficheiros": {
-  "server.js": "bc58921fc302f17eed26629603284b6dfa0c516f06aef955e5391b886168a9ce",
-  "index.html": "dc4a2528c8414e48cf43dc09ef63f75ad8c44d86f9c53d6bfdd0faa6e9e23db0",
+  "server.js": "cf99c01d82435b42b6d961fc0caf23815c5942839b51efe6641982f6b9f98a5d",
+  "index.html": "f863839f93517d29394b155bd13aa40150aa4aa1bb14f5f2f52669b3edbb5f67",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

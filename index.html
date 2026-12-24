@@ -75,6 +75,12 @@ svg{display:block}
 #noteList{flex:1 1 0%;min-height:0;margin-top:12px;padding-bottom:20px}
 .note{display:block;width:100%;background:#fff;border-radius:16px;padding:14px 18px;margin-bottom:10px;font-size:20px;line-height:1.35;word-wrap:break-word;overflow-wrap:break-word}
 .note small{display:block;font-size:15px;color:#6e6e73;margin-top:3px}
+#noteTabs .chip{margin:0 8px 0 0;font-size:19px;font-weight:600}
+.buy{display:flex;align-items:center;background:#fff;border-radius:16px;padding-left:18px;margin-bottom:8px;font-size:20px;line-height:1.3}
+.buy span{flex:1 1 0%;min-width:0;padding:12px 0;word-wrap:break-word;overflow-wrap:break-word}
+.buy button{width:56px;min-height:52px;flex:0 0 auto;color:#6e6e73}
+.buy button svg{margin:0 auto}
+.buy button:active{opacity:.4}
 .empty{font-size:18px;color:#6e6e73;margin:8px 0}
 
 /* Spotify */
@@ -199,7 +205,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
         <div><div id="wxNow"><span class="grey">A carregar o tempo…</span></div><div id="fc"></div></div>
       </div>
       <div class="block" id="notes">
-        <div class="head"><h2>Recados</h2><button class="add" data-a="newNote" aria-label="Novo recado"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 3v16M3 11h16"/></svg></button></div>
+        <div class="head"><div id="noteTabs"></div><button class="add" data-a="newNote" id="addNote" aria-label="Novo recado"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 3v16M3 11h16"/></svg></button></div>
         <div class="scroll" id="noteList"></div>
       </div>
     </div>
@@ -242,7 +248,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 15; // versão, preenchida por construir.py
+  var V = 16; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -375,15 +381,44 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     var d = new Date(ts), y = new Date(); y.setDate(y.getDate() - 1);
     return (key(d) === key(new Date()) ? 'Hoje' : key(d) === key(y) ? 'Ontem' : d.getDate() + ' de ' + MESES[d.getMonth()]) + ', ' + hhmm(d);
   }
+  var noteTab = 'notes', delAt = 0;
   function renderNotes() {
-    var h = '', i, n;
+    var h = '', i, n, buy = S.buy || [];
+    setHtml('noteTabs', noteChip('notes', 'Recados') + noteChip('buy', 'Compras' + (buy.length ? ' (' + buy.length + ')' : '')));
+    $('addNote').setAttribute('aria-label', noteTab === 'buy' ? 'Juntar compras' : 'Novo recado');
+    if (noteTab === 'buy') {
+      for (i = buy.length - 1; i >= 0; i--)
+        h += '<div class="buy"><span>' + esc(buy[i].text) + '</span><button data-a="buyDel" data-v="' + esc(buy[i].id) + '" aria-label="Tirar ' + esc(buy[i].text) + '"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>';
+      if (buy.length > 1) h += '<button class="btn" data-a="buyClear" style="margin-top:12px">Limpar lista</button>';
+      setHtml('noteList', h || '<div class="empty">Lista vazia. Toca em + para juntar.</div>');
+      return;
+    }
     for (i = S.notes.length - 1; i >= 0; i--) {
       n = S.notes[i];
       h += '<button class="note" data-a="note" data-v="' + esc(n.id) + '">' + esc(n.text).replace(/\n/g, '<br>') + '<small>' + when(n.at) + '</small></button>';
     }
     setHtml('noteList', h || '<div class="empty">Sem recados.</div>');
   }
+  function noteChip(t, label) { return '<button class="chip' + (noteTab === t ? ' on' : '') + '" data-a="noteTab" data-v="' + t + '" aria-pressed="' + (noteTab === t) + '">' + label + '</button>'; }
+  function newBuy() {
+    sheet('<h3>Juntar às compras</h3><textarea class="field" id="buyText" maxlength="2000" aria-label="Produtos, um por linha"></textarea><p class="hint" style="margin:8px 0 16px">Um produto por linha</p>' + pair('Juntar', 'blue'), function () {
+      var items = $('buyText').value.split('\n').map(trim).filter(Boolean).slice(0, 100).map(function (t, i) { return { id: 'c' + Date.now() + i + Math.random().toString(36).slice(2, 7), text: t.slice(0, 100) }; });
+      if (!items.length) return false;
+      S.buy = (S.buy || []).concat(items); op({ op: 'buyAdd', items: items }); renderNotes(); $('noteList').scrollTop = 0;
+    });
+    $('buyText').focus();
+  }
+  function buyRemove(ids) { S.buy = S.buy.filter(function (b) { return ids.indexOf(b.id) < 0; }); op({ op: 'buyDel', ids: ids }); renderNotes(); }
+  function buyDel(id) {
+    if (Date.now() - delAt < 400) return; // a linha seguinte sobe para debaixo do dedo
+    delAt = Date.now(); buyRemove([id]);
+  }
+  function buyClear() {
+    var ids = S.buy.map(function (b) { return b.id; });
+    sheet('<h3>Limpar a lista de compras?</h3><p>Apaga os ' + ids.length + ' produtos do hub.</p>' + pair('Limpar', 'red'), function () { buyRemove(ids); });
+  }
   function newNote() {
+    if (noteTab === 'buy') { newBuy(); return; }
     sheet('<h3>Novo recado</h3><textarea class="field" id="noteText" maxlength="300" aria-label="Recado"></textarea><div style="height:16px"></div>' + pair('Guardar', 'blue'), function () {
       var t = trim($('noteText').value);
       if (!t) return false;
@@ -870,6 +905,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       (S.sp.ready ? '<p class="hint" style="margin-top:10px">Conta ligada. Apaga o Client ID para desligar</p>' + (LOCAL && !S.sp.play ? '<button class="btn" data-a="spLogin" style="margin-top:10px">Tocar no próprio hub, sem a app</button>' : '') : '') +
       '<h4>Energia</h4>' + field('kwhPrice', 'Preço por kWh, em euros', String(s.kwhPrice).replace('.', ',')) +
       field('cycleDay', 'Dia em que começa o mês de faturação', s.cycleDay, 'type="number" min="1" max="31"') +
+      (S.addr ? '<h4>Compras nos telemóveis</h4><p class="hint" style="margin-top:10px">Android: http://' + esc(S.addr) + '/compras<br>iPhone: http://' + esc(S.addr) + '/compras.txt</p>' : '') +
       '<h4>Ecrã</h4><button class="btn" data-a="full" style="margin-top:12px">Usar ecrã inteiro</button><button class="btn" data-a="update" style="margin-top:10px">Procurar atualização (versão ' + V + ')</button><div style="height:20px"></div>' + pair('Guardar', 'blue'), saveSettings);
   }
   function saveSettings() {
@@ -981,7 +1017,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 
   /* ---------- Toques ---------- */
   var A = {
-    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spHere: function () { songCmd({ cmd: 'here' }); }, spLogin: spLogin,
+    go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, noteTab: function (t) { noteTab = t; renderNotes(); $('noteList').scrollTop = 0; }, buyDel: buyDel, buyClear: buyClear, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spHere: function () { songCmd({ cmd: 'here' }); }, spLogin: spLogin,
     spDev: function (v) { dev = pick.devices[+v].id; drawLists(); },
     vol: function (v) { volStep(+v); }, spTab: spTab, spShow: function (v) { spShow(+v); }, spMore: spMore,
     spBack: function () { show = null; drawLists(); $('sheet').scrollTop = pick.top || 0; },

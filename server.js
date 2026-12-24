@@ -15,7 +15,7 @@ const DAY_START = 4; // o dia das tarefas muda às 4h
 /* ---------- Dados ---------- */
 const DEF = {
   tasks: ['Comprimido da manhã', 'Comprimido da noite'],
-  done: { day: '', items: {} }, notes: [],
+  done: { day: '', items: {} }, notes: [], buy: [], // buy: lista de compras, { id, text }
   set: { city: 'Lisboa', lat: 38.7167, lon: -9.1333, night: true, kwhPrice: 0.16, cycleDay: 1 },
   vac: { ip: '', token: '', did: 0 },
   food: { ip: '', token: '', did: 0, model: '' },
@@ -32,6 +32,7 @@ if (fs.existsSync(DATA)) {
     fs.renameSync(DATA, DATA + '.estragado-' + Date.now());
     console.error('dados.json ilegível, guardado à parte');
   }
+  if (!Array.isArray(db.buy)) db.buy = [];
 }
 function save() {
   fs.writeFileSync(DATA + '.tmp', JSON.stringify(db, null, 1), { mode: 0o600 });
@@ -51,7 +52,7 @@ function fedToday() {
 function pub() {
   today();
   // As chaves dos aparelhos nunca saem do servidor
-  return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token },
+  return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, buy: db.buy, addr: lanAddr, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token },
     food: { ip: db.food.ip, ready: !!db.food.token, model: db.food.model }, fed: fedToday(),
     sp: { id: db.sp.id, ready: !!db.sp.refresh, play: !!db.sp.play, pod: !!db.sp.pod } };
 }
@@ -82,6 +83,14 @@ const OPS = {
     if (!db.notes.some(n => n.id === id)) db.notes.push({ id, text, at: clamp(o.at, 0, 8.64e15, Date.now()) });
     db.notes = db.notes.slice(-200);
   },
+  buyAdd(o) {
+    for (const x of Array.isArray(o.items) ? o.items.slice(0, 100) : []) {
+      const id = String((x && x.id) || '').slice(0, 40), text = String((x && x.text) || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      if (id && text && db.buy.length < 300 && !db.buy.some(b => b.id === id)) db.buy.push({ id, text });
+    }
+  },
+  // Só apaga o que a pessoa viu: o que outro aparelho juntou entretanto fica
+  buyDel(o) { const ids = Array.isArray(o.ids) ? o.ids : []; db.buy = db.buy.filter(b => !ids.includes(b.id)); },
   delNote(o) { db.notes = db.notes.filter(n => n.id !== o.id); },
   settings(o) {
     const s = o.set || {}, c = db.set;
@@ -525,6 +534,72 @@ async function update() {
 // Ao fim de 20 s a correr, a versão nova é dada como boa
 setTimeout(() => fs.rmSync(here('a-testar'), { force: true }), 20000);
 
+/* ---------- Compras nos telemóveis ---------- */
+// Endereço deste aparelho na rede. Ligar um socket UDP não envia nada, só escolhe a rede.
+let lanAddr = '';
+function findAddr() {
+  const s = dgram.createSocket('udp4'), end = a => { lanAddr = a; try { s.close(); } catch (e) {} };
+  s.on('error', () => end(''));
+  s.connect(53, '192.0.2.1', () => { const a = s.address().address; end(/^(127|0)\./.test(a) ? '' : a + ':' + PORT); });
+}
+findAddr(); setInterval(findAddr, 60000);
+// Página que o sticker NFC abre no Android. O iPhone usa /compras.txt num Atalho.
+const BUY_PAGE = `<!DOCTYPE html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compras</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:560px;padding:24px 20px 120px;font-family:-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;background:#fff;color:#1d1d1f}
+h1{font-size:32px;letter-spacing:-.8px;margin:0 0 12px}
+button{font:inherit;border:0;color:inherit;cursor:pointer}
+.i{display:flex;align-items:center;width:100%;min-height:60px;background:#f5f5f7;border-radius:16px;padding:12px 16px;margin-bottom:8px;font-size:20px;text-align:left}
+.i i{flex:0 0 auto;width:28px;height:28px;border:2px solid #aeaeb2;border-radius:14px;margin-right:14px}
+.i span{min-width:0;overflow-wrap:anywhere}
+.i.on i{background:#34c759;border-color:#34c759}
+.i.on span{text-decoration:line-through;color:#6e6e73}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 20px 20px;background:#fff}
+#copy{display:block;width:100%;max-width:520px;margin:0 auto;min-height:56px;border-radius:28px;background:#0071e3;color:#fff;font-size:19px;font-weight:500}
+p{font-size:18px;color:#6e6e73}
+</style></head><body><h1>Compras</h1><div id="l"><p>A carregar…</p></div><div id="bar" hidden><button id="copy">Copiar lista</button></div>
+<script>
+(function () {
+  var items = null, on = {}, l = document.getElementById('l'), bar = document.getElementById('bar'), copy = document.getElementById('copy');
+  try { on = JSON.parse(localStorage.getItem('compras.riscados')) || {}; } catch (e) {}
+  function draw() {
+    l.textContent = '';
+    if (!items.length) { var p = document.createElement('p'); p.textContent = 'A lista está vazia.'; l.appendChild(p); }
+    items.forEach(function (t) {
+      var b = document.createElement('button'), s = document.createElement('span');
+      b.className = 'i' + (on['$' + t] ? ' on' : ''); b.setAttribute('aria-pressed', !!on['$' + t]);
+      b.appendChild(document.createElement('i')); s.textContent = t; b.appendChild(s);
+      b.onclick = function () { if (on['$' + t]) delete on['$' + t]; else on['$' + t] = 1; keep(); draw(); };
+      l.appendChild(b);
+    });
+    bar.hidden = !items.length;
+  }
+  function keep() { try { localStorage.setItem('compras.riscados', JSON.stringify(on)); } catch (e) {} }
+  // Fora de casa o pedido falha e a lista já aberta fica como estava
+  function load() {
+    fetch('/compras.txt', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      var n = {}, a = t.split('\\n').filter(Boolean);
+      a.forEach(function (x) { if (on['$' + x]) n['$' + x] = 1; });
+      if (items && items.join('\\n') === a.join('\\n')) return;
+      items = a; on = n; keep(); draw();
+    }).catch(function () { if (!items) l.innerHTML = '<p>Sem ligação ao hub. Confirma que estás no Wi-Fi de casa.</p>'; });
+  }
+  copy.onclick = function () {
+    var t = document.createElement('textarea'), ok = false;
+    t.value = items.filter(function (x) { return !on['$' + x]; }).join('\\n'); t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, t.value.length);
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(t);
+    copy.textContent = ok ? 'Copiado. Cola nas tuas notas' : 'Não foi possível copiar';
+    setTimeout(function () { copy.textContent = 'Copiar lista'; }, 3000);
+  };
+  load(); setInterval(function () { if (!document.hidden) load(); }, 10000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+})();
+</script></body></html>`;
+
 /* ---------- HTTP ---------- */
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
@@ -552,6 +627,11 @@ async function route(req, res) {
       return res.end(fs.readFileSync(path.join(__dirname, f)));
     }
     if (req.method === 'GET' && url === '/api/state') return json(200, pub());
+    if (req.method === 'GET' && url === '/compras.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(db.buy.map(b => b.text).join('\n'));
+    }
+    if (req.method === 'GET' && url === '/compras') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(BUY_PAGE); }
     if (req.method === 'POST' && url === '/api/op') {
       const o = await readBody(req);
       if (!o || !Object.hasOwn(OPS, o.op)) throw bad('Pedido desconhecido');
