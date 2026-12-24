@@ -345,7 +345,7 @@ async function sp(method, url, body, again) {
 }
 // Volume do próprio tablet, pela app Termux:API. Sem a app, o comando fica preso: daí o tempo limite.
 const VOL = (process.env.HUB_VOL || 'termux-volume').split('|');
-let volMax = 15, volWait = 0, volSet = null;
+let volMax = 15, volWait = 0;
 function tabletVol(...args) {
   return new Promise((ok, fail) => {
     if (Date.now() < volWait) return fail(new Error('Falta o Termux:API'));
@@ -358,8 +358,6 @@ function tabletVol(...args) {
 async function readVol() {
   const m = JSON.parse(await tabletVol()).find(x => x.stream === 'music');
   volMax = m.max_volume;
-  // O Android tem menos níveis do que a barra: enquanto ninguém mexer no tablet, vale a percentagem pedida
-  if (volSet && volSet.level === m.volume) return volSet.vol;
   return Math.round(m.volume / m.max_volume * 100);
 }
 const pic = (a, w) => { a = (a || []).filter(i => /^https:\/\//.test(i.url)); return (a.filter(i => i.width >= w).pop() || a[0] || { url: '' }).url; };
@@ -377,6 +375,7 @@ async function spNow() {
       v.here = /^tablet$/i.test(d.device.type) || (!!v.device && v.device === db.sp.here);
       if (v.here) try { v.vol = await readVol(); } catch (e) { v.noApi = true; }
     }
+    if (v.here && v.vol !== null) v.steps = volMax; // a barra usa os níveis que o tablet diz ter
     v.title = i ? i.name : d.currently_playing_type === 'ad' ? 'Anúncio' : '';
     v.by = i ? (i.artists || []).map(a => a.name).join(', ') || (i.show && i.show.name) || '' : '';
     v.img = i ? pic((i.album || i.show || i).images, 200) : '';
@@ -464,10 +463,7 @@ async function spCmd(o) {
   else if (o.cmd === 'volume' && Number.isInteger(o.vol) && o.vol >= 0 && o.vol <= 100) {
     if (!(await spNow()).here) await sp('PUT', '/me/player/volume?volume_percent=' + o.vol);
     // O Android só tem alguns níveis. Acima de zero, nunca arredonda para silêncio
-    else {
-      const level = o.vol ? Math.max(1, Math.round(o.vol / 100 * volMax)) : 0;
-      await tabletVol('music', String(level)); volSet = { vol: o.vol, level };
-    }
+    else await tabletVol('music', String(o.vol ? Math.max(1, Math.round(o.vol / 100 * volMax)) : 0));
   }
   else if (o.cmd === 'here') { const n = await spNow(); if (n.device) { db.sp.here = n.device; save(); } }
   else if (o.cmd === 'move' && dev) await sp('PUT', '/me/player', { device_ids: [dev], play: true });

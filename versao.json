@@ -1,9 +1,9 @@
 {
- "versao": 13,
- "notas": "Barra de volume nova, de 5 em 5, e podcasts com escolha do episódio. Depois de atualizar: Spotify, Podcasts, Autorizar os podcasts.",
+ "versao": 14,
+ "notas": "A barra de volume está dividida nos níveis reais do tablet.",
  "ficheiros": {
-  "server.js": "e59f269d702da3c202b982b41d832d9f7336d60c6e24de481d08a5d7e47a5069",
-  "index.html": "1659aecf5de698cb7fef99ba0199c434fd1ff5eb1ede28b8bfb59caa78a8ba2c",
+  "server.js": "bc58921fc302f17eed26629603284b6dfa0c516f06aef955e5391b886168a9ce",
+  "index.html": "0dd3c1e05a5e9e6f60e38e47f1d36821f223088438f916b10d00cf6452eaf71b",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",
