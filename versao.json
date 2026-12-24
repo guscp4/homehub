@@ -1,9 +1,9 @@
 {
- "versao": 12,
- "notas": "A temperatura mínima aparece antes da máxima.",
+ "versao": 13,
+ "notas": "Barra de volume nova, de 5 em 5, e podcasts com escolha do episódio. Depois de atualizar: Spotify, Podcasts, Autorizar os podcasts.",
  "ficheiros": {
-  "server.js": "ad586eaafc83fe117f3d7adf56af66cda22b90ae3b51552fbe421826f3a72b37",
-  "index.html": "c4d384c8d88416e871bee96936bbc6537d1094cce91967f5991c81f9b661827d",
+  "server.js": "e59f269d702da3c202b982b41d832d9f7336d60c6e24de481d08a5d7e47a5069",
+  "index.html": "1659aecf5de698cb7fef99ba0199c434fd1ff5eb1ede28b8bfb59caa78a8ba2c",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

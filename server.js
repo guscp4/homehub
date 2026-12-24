@@ -53,7 +53,7 @@ function pub() {
   // As chaves dos aparelhos nunca saem do servidor
   return { v: VERSION, tasks: db.tasks, done: db.done, notes: db.notes, set: db.set, vac: { ip: db.vac.ip, ready: !!db.vac.token },
     food: { ip: db.food.ip, ready: !!db.food.token, model: db.food.model }, fed: fedToday(),
-    sp: { id: db.sp.id, ready: !!db.sp.refresh, play: !!db.sp.play } };
+    sp: { id: db.sp.id, ready: !!db.sp.refresh, play: !!db.sp.play, pod: !!db.sp.pod } };
 }
 
 const bad = m => Object.assign(new Error(m), { status: 400 });
@@ -274,7 +274,7 @@ async function feed() {
 const SP_API = process.env.HUB_SP_API || 'https://api.spotify.com/v1', SP_ACC = process.env.HUB_SP_ACC || 'https://accounts.spotify.com';
 // O Spotify só aceita http com este endereço exato, por isso a autorização faz-se no próprio tablet
 const SP_BACK = 'http://127.0.0.1:' + PORT + '/spotify';
-const SP_SCOPE = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative streaming user-read-email user-read-private';
+const SP_SCOPE = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative streaming user-read-email user-read-private user-library-read user-read-playback-position';
 const HUB_NAME = 'Hub de casa'; // o leitor que a página do tablet abre
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let spLogin = null, spToken = null, spRefresh = null, spCache = null, spWait = 0;
@@ -303,7 +303,10 @@ async function spTokens(form) {
   }
   if (id !== db.sp.id) throw new Error('Volta a ligar o Spotify'); // o Client ID mudou entretanto
   // Autorizações antigas não deixam o hub tocar, só comandar
-  if (typeof d.scope === 'string') db.sp.play = d.scope.split(' ').includes('streaming');
+  if (typeof d.scope === 'string') {
+    const has = d.scope.split(' ');
+    db.sp.play = has.includes('streaming'); db.sp.pod = has.includes('user-library-read'); // ver os podcasts guardados
+  }
   if (d.refresh_token) { db.sp.refresh = d.refresh_token; save(); }
   spToken = { v: d.access_token, until: Date.now() + (d.expires_in - 60) * 1000 };
 }
@@ -342,7 +345,7 @@ async function sp(method, url, body, again) {
 }
 // Volume do próprio tablet, pela app Termux:API. Sem a app, o comando fica preso: daí o tempo limite.
 const VOL = (process.env.HUB_VOL || 'termux-volume').split('|');
-let volMax = 15, volWait = 0;
+let volMax = 15, volWait = 0, volSet = null;
 function tabletVol(...args) {
   return new Promise((ok, fail) => {
     if (Date.now() < volWait) return fail(new Error('Falta o Termux:API'));
@@ -355,6 +358,8 @@ function tabletVol(...args) {
 async function readVol() {
   const m = JSON.parse(await tabletVol()).find(x => x.stream === 'music');
   volMax = m.max_volume;
+  // O Android tem menos níveis do que a barra: enquanto ninguém mexer no tablet, vale a percentagem pedida
+  if (volSet && volSet.level === m.volume) return volSet.vol;
   return Math.round(m.volume / m.max_volume * 100);
 }
 const pic = (a, w) => { a = (a || []).filter(i => /^https:\/\//.test(i.url)); return (a.filter(i => i.width >= w).pop() || a[0] || { url: '' }).url; };
@@ -390,6 +395,28 @@ async function spLists() {
     lists: ((l && l.items) || []).filter(Boolean).map(x => ({ uri: x.uri, name: x.name, img: pic(x.images, 60) }))
   };
 }
+async function spShows() {
+  const out = [];
+  for (let from = 0; from < 200; from += 50) {
+    const d = await sp('GET', '/me/shows?limit=50&offset=' + from);
+    for (const x of (d && d.items) || []) if (x && x.show) out.push({ id: x.show.id, name: x.show.name, img: pic(x.show.images, 60) });
+    if (!d || !d.next) break;
+  }
+  return { shows: out };
+}
+async function spEpisodes(q) {
+  const id = q.get('id') || '', from = Number(q.get('from') || 0);
+  if (!/^\w{1,40}$/.test(id) || !Number.isInteger(from) || from < 0) throw bad('Pedido desconhecido');
+  const d = await sp('GET', '/shows/' + id + '/episodes?limit=30&offset=' + from);
+  return {
+    eps: ((d && d.items) || []).filter(x => x && x.is_playable !== false).map(x => {
+      const r = x.resume_point || {};
+      return { uri: x.uri, name: x.name, date: x.release_date || '', ms: x.duration_ms || 0, done: !!r.fully_played, pos: r.fully_played ? 0 : r.resume_position_ms || 0 };
+    }),
+    next: d && d.next ? from + 30 : 0
+  };
+}
+const isEpisode = uri => /^spotify:episode:\w+$/.test(uri);
 const none = e => { if (e.status !== 409) throw e; };
 // Tocar mesmo que o Spotify tenha adormecido: primeiro onde estava, depois no próprio hub
 async function spPlay(hub) {
@@ -414,7 +441,9 @@ async function spPlay(hub) {
       if (d && d.is_playing) return;
       const ctx = (d && d.context && d.context.uri) || last.ctx, uri = (d && d.item && d.item.uri) || last.uri, b = { position_ms: (d && d.item && d.progress_ms) || 0 };
       if (!ctx && !uri) continue;
-      if (ctx) b.context_uri = ctx; else b.uris = [uri];
+      // Um episódio toca-se diretamente: pelo podcast, o Spotify podia começar noutro
+      if (ctx && !isEpisode(uri)) b.context_uri = ctx; else b.uris = [uri];
+      if (isEpisode(uri) && !b.position_ms) try { b.position_ms = (await sp('GET', '/episodes/' + uri.split(':')[2])).resume_point.resume_position_ms || 0; } catch (e) {}
       if (/:(playlist|album):/.test(ctx) && uri) b.offset = { uri };
       await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(id), b);
       return;
@@ -435,11 +464,15 @@ async function spCmd(o) {
   else if (o.cmd === 'volume' && Number.isInteger(o.vol) && o.vol >= 0 && o.vol <= 100) {
     if (!(await spNow()).here) await sp('PUT', '/me/player/volume?volume_percent=' + o.vol);
     // O Android só tem alguns níveis. Acima de zero, nunca arredonda para silêncio
-    else await tabletVol('music', String(o.vol ? Math.max(1, Math.round(o.vol / 100 * volMax)) : 0));
+    else {
+      const level = o.vol ? Math.max(1, Math.round(o.vol / 100 * volMax)) : 0;
+      await tabletVol('music', String(level)); volSet = { vol: o.vol, level };
+    }
   }
   else if (o.cmd === 'here') { const n = await spNow(); if (n.device) { db.sp.here = n.device; save(); } }
   else if (o.cmd === 'move' && dev) await sp('PUT', '/me/player', { device_ids: [dev], play: true });
   else if (o.cmd === 'list' && dev && /^spotify:[\w:]+$/.test(o.uri)) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { context_uri: o.uri });
+  else if (o.cmd === 'episode' && dev && isEpisode(o.uri) && Number.isInteger(o.pos) && o.pos >= 0) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { uris: [o.uri], position_ms: o.pos });
   else throw bad('Pedido desconhecido');
   spCache = null;
 }
@@ -554,6 +587,8 @@ async function route(req, res) {
       if (req.method === 'POST') { await spCmd(await readBody(req)); return json(200, {}); }
     }
     if (req.method === 'GET' && url === '/api/spotify/lists') return json(200, await spLists());
+    if (req.method === 'GET' && url === '/api/spotify/shows') return json(200, await spShows());
+    if (req.method === 'GET' && url === '/api/spotify/episodes') return json(200, await spEpisodes(new URL(req.url, 'http://x').searchParams));
     if (req.method === 'POST' && url === '/api/spotify/token') {
       // O leitor da página precisa da chave temporária. Só a recebe o próprio tablet.
       if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(req.socket.remoteAddress || '') || !db.sp.play) return json(403, { error: 'Só no próprio tablet' });

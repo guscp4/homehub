@@ -93,16 +93,23 @@ svg{display:block}
 .ctl.big{width:60px;border-radius:30px;background:#1d1d1f;color:#fff;margin:0 22px}
 .ctl:active{opacity:.6}
 .ctl[disabled]{opacity:.35}
-.vol{display:flex;align-items:center;flex:0 0 auto;height:48px;margin-top:8px;color:#6e6e73;font-size:16px}
-.vol svg{flex:0 0 auto}
-.vol input{-webkit-appearance:none;appearance:none;flex:1 1 0%;min-width:0;height:48px;margin:0 14px;background:none;touch-action:none}
-.vol input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,#1d1d1f var(--v),#dcdce0 var(--v))}
-.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:14px;background:#fff;border:1px solid #c7c7cc;box-shadow:0 1px 4px rgba(0,0,0,.2)}
-.vol .n{width:44px;text-align:right}
+.vol{display:flex;align-items:center;justify-content:center;flex:0 0 auto;height:56px;margin-top:8px;color:#6e6e73;font-size:16px}
+.vol .vb{width:56px;height:56px;flex:0 0 auto;color:#1d1d1f}
+.vol .vb svg{margin:0 auto}
+.vol .vb:active{opacity:.5}
+.vol .vb[disabled]{opacity:.3}
+.vol input{-webkit-appearance:none;appearance:none;flex:0 1 300px;min-width:0;height:56px;margin:0 8px;background:none;touch-action:none}
+.vol input::-webkit-slider-runnable-track{height:28px;border-radius:14px;background:linear-gradient(to right,#1d1d1f var(--v),#dcdce0 var(--v))}
+.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:1px;height:28px;background:none}
 .chip{display:inline-block;min-height:44px;border-radius:22px;background:#e3e3e8;padding:0 18px;font-size:17px;margin:0 8px 8px 0}
 .chip.on{background:#1d1d1f;color:#fff}
 .pl{display:flex;align-items:center;width:100%;min-height:68px;font-size:19px}
 .pl .art{width:52px;height:52px;border-radius:4px;background:#e3e3e8;margin-right:16px;flex:0 0 auto;overflow:hidden}
+
+.pl .x{flex:1 1 0%;min-width:0}
+.pl .x b{font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25}
+.pl .x span{display:block;font-size:16px;color:#6e6e73;margin-top:3px}
+.pl.ep{padding:10px 0}
 
 /* Energia */
 #energy{flex:1.5 1 0%;display:flex;flex-direction:column}
@@ -235,7 +242,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 12; // versão, preenchida por construir.py
+  var V = 13; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -630,11 +637,13 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   var NOTE = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
   var HEAD = '<div class="head"><h2>Spotify</h2></div>';
   function art(u) { return '<span class="art">' + (u ? '<img src="' + esc(u) + '" alt="">' : NOTE) + '</span>'; }
+  function snap(v) { return Math.round(v / 5) * 5; } // o volume anda de 5 em 5
   function loadSong() {
     songAt = Date.now();
     if (!S.sp.ready) { song = null; songErr = ''; renderSong(); return; }
     request('GET', '/api/spotify', null, function (err, d) {
       // Logo a seguir a mexer, o Spotify ainda pode devolver o volume antigo
+      if (d && d.vol > 0) d.vol = Math.max(5, snap(d.vol));
       if (d && song && song.vol >= 0 && d.vol >= 0 && d.device === song.device && Date.now() < volHold) d.vol = song.vol;
       songErr = err || ''; song = d; songAt = Date.now(); renderSong(); });
   }
@@ -647,6 +656,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     if (Date.now() - songAt >= every) loadSong();
   }
   function ctl(c, label, path, cls, off) { return '<button class="ctl' + cls + '" data-a="sp" data-v="' + c + '" aria-label="' + label + '"' + (off ? ' disabled' : '') + '><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + path + '"/></svg></button>'; }
+  function volBtn(n, label, sign, off) {
+    return '<button class="vb" data-a="vol" data-v="' + n + '" aria-label="' + label + '"' + (off ? ' disabled' : '') + '><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.500v5h3.500L11 18.500v-13L6.500 9.500z" fill="currentColor"/><path d="' + sign + '"/></svg></button>';
+  }
   function renderSong() {
     if (volDrag) return; // não trocar a barra debaixo do dedo
     var s = song, on = s && s.on, h;
@@ -654,31 +666,45 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       h = HEAD + '<div class="what">' + art('') + '<span class="t"><span>' + (S.sp.id ? 'Falta autorizar a conta' : 'Junta o Client ID nas definições') + '</span></span></div>' +
         (S.sp.id ? '<button class="btn blue" data-a="spLogin">Ligar ao Spotify</button>' : '');
     } else {
-      h = HEAD + '<button class="what" data-a="spOpen" aria-label="Escolher playlist">' + art(on ? s.img : '') + '<span class="t"><b>' + (on && s.title ? esc(s.title) : 'Nada a tocar') + '</b><span>' +
-        (songErr ? esc(songErr) : !s ? 'A ligar…' : on && s.title ? esc(s.by) : 'Toca para escolher uma playlist') + '</span>' +
+      h = HEAD + '<button class="what" data-a="spOpen" aria-label="Escolher playlist ou podcast">' + art(on ? s.img : '') + '<span class="t"><b>' + (on && s.title ? esc(s.title) : 'Nada a tocar') + '</b><span>' +
+        (songErr ? esc(songErr) : !s ? 'A ligar…' : on && s.title ? esc(s.by) : 'Toca para escolher o que ouvir') + '</span>' +
         (on && s.title ? '<span class="dv">Em ' + esc(s.device) + '</span>' : '') + '</span></button>' +
         '<div class="ctls">' + ctl('previous', 'Anterior', 'M6 5h2.500v14H6zM20 5v14L9.500 12z', '', !on) +
         (on && s.playing ? ctl('pause', 'Pausa', 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', ' big') : ctl('play', 'Tocar', 'M8 4.500v15l12-7.500z', ' big', !s)) +
         ctl('next', 'Seguinte', 'M15.500 5H18v14h-2.500zM4 5v14l10.500-7z', '', !on) + '</div>' +
         (!on ? '' : typeof s.vol !== 'number' ? '<div class="vol" style="justify-content:center">' + (s.noApi ? 'Falta a app Termux:API para mudar o volume' : 'O volume muda-se no próprio aparelho' +
           (LOCAL && !s.here ? '<button class="chip" style="margin:0 0 0 14px" data-a="spHere">É este tablet</button>' : '')) + '</div>' :
-          '<div class="vol"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>' +
-          '<input type="range" id="vol" min="0" max="100" value="' + s.vol + '" style="--v:' + s.vol + '%" aria-label="Volume"><span class="n">' + s.vol + '%</span></div>');
+          '<div class="vol">' + volBtn(-5, 'Baixar o volume', 'M16 12h6', s.vol <= 0) +
+          '<input type="range" id="vol" min="0" max="100" step="5" value="' + s.vol + '" style="--v:' + s.vol + '%" aria-label="Volume">' +
+          volBtn(5, 'Aumentar o volume', 'M16 12h6M19 9v6', s.vol >= 100) + '</div>');
     }
     setHtml('spotify', h);
   }
   function isVol(e) { return e.target.id === 'vol'; }
   document.addEventListener('input', function (e) {
     if (!isVol(e)) return;
-    volDrag = true; e.target.style.setProperty('--v', e.target.value + '%'); e.target.nextSibling.innerHTML = e.target.value + '%';
+    volDrag = true; e.target.style.setProperty('--v', e.target.value + '%');
   }, false);
-  // Só envia ao largar, para não gastar pedidos ao Spotify
-  document.addEventListener('change', function (e) {
-    if (!isVol(e) || !song) return;
-    volDrag = false; volHold = Date.now() + 4000; song.vol = +e.target.value; renderSong();
+  // Junta toques seguidos e envia só o último valor, um pedido de cada vez, para não gastar pedidos ao Spotify
+  var volTimer = null, volBusy = false;
+  function setVol(v) {
+    volHold = Date.now() + 4000; song.vol = v; renderSong();
+    clearTimeout(volTimer); volTimer = setTimeout(sendVol, 300);
+  }
+  function sendVol() {
+    volTimer = null;
+    if (volBusy) { volTimer = setTimeout(sendVol, 200); return; }
+    if (!song || typeof song.vol !== 'number') return;
+    volBusy = true; volHold = Date.now() + 4000;
     request('POST', '/api/spotify', { cmd: 'volume', vol: song.vol }, function (err) {
+      volBusy = false;
       if (err) { toast(err); volHold = 0; loadSong(); }
     });
+  }
+  function volStep(n) { if (song && typeof song.vol === 'number') setVol(Math.max(0, Math.min(100, song.vol + n))); }
+  document.addEventListener('change', function (e) {
+    if (!isVol(e) || !song) return;
+    volDrag = false; setVol(+e.target.value);
   }, false);
   // Arrastar a barra não pode mudar de ecrã
   ['touchstart', 'touchmove', 'mousedown'].forEach(function (t) { $('spotify').addEventListener(t, function (e) { if (isVol(e)) e.stopPropagation(); }, false); });
@@ -744,9 +770,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     hubTry = Date.now(); player.connect();
     t = setInterval(function () { if (hubId || hubErr || !player || Date.now() > end) { clearInterval(t); cb(hubId); } }, 150);
   }
-  var pick = null, dev = '';
+  var pick = null, dev = '', tab = 'lists', show = null;
   function openLists() {
-    pick = null;
+    pick = null; tab = 'lists'; show = null;
     sheet('<h3>Spotify</h3><p>A carregar…</p><button class="btn" data-a="close">Fechar</button>');
     withHub(function () { request('GET', '/api/spotify/lists', null, function (err, d) {
       if ($('overlay').className !== '' || $('sheet').innerHTML.indexOf('A carregar…') < 0) return;
@@ -760,7 +786,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     }); });
   }
   function drawLists() {
-    var h = '<h3>Spotify</h3>', i, d = pick.devices, l = pick.lists, top = $('sheet').scrollTop, act = false;
+    var h = '<h3 id="spSheet">Spotify</h3>', i, d = pick.devices, top = $('sheet').scrollTop, act = false;
     if (LOCAL && !S.sp.play) h += '<button class="btn blue" style="margin-bottom:14px" data-a="spLogin">Tocar no próprio hub, sem a app</button>';
     if (hubErr) h += '<p class="hint" style="margin-bottom:10px">' + hubErr + '</p>';
     if (!d.length) h += '<p>Nenhum aparelho com o Spotify aberto. Abre a app no telemóvel, na coluna ou no tablet e tenta outra vez.</p>' +
@@ -769,12 +795,56 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
       h += '<p class="hint" style="margin-bottom:10px">Onde tocar</p>';
       for (i = 0; i < d.length; i++) { h += '<button class="chip' + (d[i].id === dev ? ' on' : '') + '" data-a="spDev" data-v="' + i + '" aria-pressed="' + (d[i].id === dev) + '">' + esc(d[i].name) + '</button>'; if (d[i].id === dev) act = d[i].on; }
       if (!act) h += '<button class="btn" style="margin:6px 0 4px" data-a="spMove">Continuar a música aqui</button>';
-      h += '<p class="hint" style="margin:14px 0 4px">Playlists</p>';
-      for (i = 0; i < l.length; i++) h += '<button class="pl" data-a="spList" data-v="' + i + '">' + (l[i].img ? '<span class="art"><img src="' + esc(l[i].img) + '" alt=""></span>' : '<span class="art"></span>') + '<span>' + esc(l[i].name) + '</span></button>';
-      if (!l.length) h += '<p>Sem playlists nesta conta.</p>';
+      h += '<div style="margin:18px 0 4px">' + tabBtn('lists', 'Playlists') + tabBtn('pods', 'Podcasts') + '</div>' + (tab === 'lists' ? rows(pick.lists, 'spList', 'Sem playlists nesta conta.') : podRows());
       h += '<div style="height:16px"></div><button class="btn" data-a="close">Fechar</button>';
     }
     sheet(h); $('sheet').scrollTop = top;
+  }
+  function tabBtn(t, label) { return '<button class="chip' + (tab === t ? ' on' : '') + '" data-a="spTab" data-v="' + t + '" aria-pressed="' + (tab === t) + '">' + label + '</button>'; }
+  function rows(l, a, none) {
+    var h = '', i;
+    for (i = 0; i < l.length; i++) h += '<button class="pl" data-a="' + a + '" data-v="' + i + '">' + (l[i].img ? '<span class="art"><img src="' + esc(l[i].img) + '" alt=""></span>' : '<span class="art"></span>') + '<span>' + esc(l[i].name) + '</span></button>';
+    return h || '<p>' + none + '</p>';
+  }
+  function podRows() {
+    var h, i, e, p, info, min;
+    if (!S.sp.pod) return '<p>Para ver os teus podcasts, autoriza outra vez a conta do Spotify' + (LOCAL ? '.' : ', no próprio tablet.') + '</p>' + (LOCAL ? '<button class="btn blue" data-a="spLogin">Autorizar os podcasts</button>' : '');
+    if (!show) return pick.podErr ? '<p>' + esc(pick.podErr) + '</p>' : !pick.shows ? '<p>A carregar…</p>' : rows(pick.shows, 'spShow', 'Ainda não segues nenhum podcast no Spotify.');
+    h = '<button class="chip" data-a="spBack">‹ Todos os podcasts</button><p style="font-weight:600;margin:10px 0 4px">' + esc(show.name) + '</p>';
+    for (i = 0; i < show.eps.length; i++) {
+      e = show.eps[i]; p = e.date.split('-'); min = Math.max(1, Math.round((e.ms - e.pos) / 60000));
+      info = p.length === 3 && MESES[p[1] - 1] ? +p[2] + ' ' + MESES[p[1] - 1].slice(0, 3) + (+p[0] === new Date().getFullYear() ? '' : ' ' + p[0]) + ' · ' : '';
+      h += '<button class="pl ep" data-a="spEp" data-v="' + i + '"><span class="x"><b>' + esc(e.name) + '</b><span>' + esc(info) + (e.done ? 'Ouvido' : e.pos ? 'Faltam ' + min + ' min' : min + ' min') + '</span></span></button>';
+    }
+    if (show.err) h += '<p>' + esc(show.err) + '</p><button class="btn" data-a="spMore">Tentar outra vez</button>';
+    else if (show.busy) h += '<p>A carregar…</p>';
+    else if (show.next) h += '<button class="btn" data-a="spMore">Mostrar mais episódios</button>';
+    else if (!show.eps.length) h += '<p>Sem episódios para ouvir.</p>';
+    return h;
+  }
+  // Só desenha se esta janela ainda estiver aberta e for a mesma
+  function redraw(p) { if (pick === p && $('spSheet')) drawLists(); }
+  function spTab(t) {
+    var p = pick; tab = t; show = null;
+    if (t === 'pods' && S.sp.pod && !p.shows && !p.podBusy) {
+      p.podBusy = true; p.podErr = '';
+      request('GET', '/api/spotify/shows', null, function (err, d) { p.podBusy = false; if (err) p.podErr = err; else p.shows = d.shows; redraw(p); }, 30000);
+    }
+    drawLists();
+  }
+  function spShow(i) {
+    var s = pick.shows[i]; pick.top = $('sheet').scrollTop;
+    show = { id: s.id, name: s.name, eps: [], next: 0 }; spMore();
+    $('sheet').scrollTop = 0;
+  }
+  function spMore() {
+    var s = show, p = pick;
+    if (s.busy) return;
+    s.busy = true; s.err = ''; drawLists();
+    request('GET', '/api/spotify/episodes?id=' + encodeURIComponent(s.id) + '&from=' + s.next, null, function (err, d) {
+      s.busy = false; if (err) s.err = err; else { s.eps = s.eps.concat(d.eps); s.next = d.next; }
+      if (show === s) redraw(p);
+    }, 20000);
   }
   function spLogin() {
     if (!LOCAL) { toast('Faz isto no próprio tablet'); return; }
@@ -912,6 +982,9 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
   var A = {
     go: function (v) { go(+v); }, task: function (v) { toggleTask(+v); }, newNote: newNote, note: openNote, vac: vacCmd, feed: feed, sp: spBtn, spOpen: openLists, spHere: function () { songCmd({ cmd: 'here' }); }, spLogin: spLogin,
     spDev: function (v) { dev = pick.devices[+v].id; drawLists(); },
+    vol: function (v) { volStep(+v); }, spTab: spTab, spShow: function (v) { spShow(+v); }, spMore: spMore,
+    spBack: function () { show = null; drawLists(); $('sheet').scrollTop = pick.top || 0; },
+    spEp: function (v) { var e = show.eps[+v]; wakeAudio(); closeSheet(); songCmd({ cmd: 'episode', uri: e.uri, pos: e.pos, device: dev }); },
     spMove: function () { wakeAudio(); closeSheet(); songCmd({ cmd: 'move', device: dev }); },
     spList: function (v) { var u = pick.lists[+v].uri; wakeAudio(); closeSheet(); songCmd({ cmd: 'list', uri: u, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
     ok: function () { if (!onOk || onOk() !== false) closeSheet(); }
