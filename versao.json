@@ -1,9 +1,9 @@
 {
- "versao": 17,
- "notas": "O tempo de hoje passa para o lado da hora e os Recados e Compras ficam mais altos.",
+ "versao": 18,
+ "notas": "Spotify: as playlists começam numa música à sorte, em modo aleatório",
  "ficheiros": {
-  "server.js": "cf99c01d82435b42b6d961fc0caf23815c5942839b51efe6641982f6b9f98a5d",
-  "index.html": "5f286090c1cd2b52eb3aba9079acfc0d9c8a928a36cdb760f133c2e640b16c30",
+  "server.js": "a5feb37dc32e95e88f653c66ba78b51b7eb6388bafb979f790e38facb37626fd",
+  "index.html": "88a5f627b66295d26fabb6f87e916144d87043ffa26fc386360d42f47bdf25cb",
   "sw.js": "e242d1197429b97a16e57965922aa70c4b1a2142d2db36a5232d9f84c6cc4db0",
   "manifest.json": "22e4ffd895f9b038c0763d501ddfba967175a397906253c2ced4cad10b3b6891",
   "icon.svg": "d21043a30cf862b20bbc08ce28a856ad9b6ef2eaa2ab93ebd466b8f56121ac59",

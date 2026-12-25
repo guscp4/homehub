@@ -389,7 +389,7 @@ async function spNow() {
     v.by = i ? (i.artists || []).map(a => a.name).join(', ') || (i.show && i.show.name) || '' : '';
     v.img = i ? pic((i.album || i.show || i).images, 200) : '';
     // Para retomar mais tarde, quando o Spotify já não souber onde estava
-    const last = { id: d.device.id || '', tab: !!(v.hub || v.here), ctx: (d.context && d.context.uri) || '', uri: (i && i.uri) || '' };
+    const last = { id: d.device.id || '', tab: !!(v.hub || v.here), ctx: (d.context && d.context.uri) || '', uri: (i && i.uri) || '', mix: !!d.shuffle_state };
     if (i && JSON.stringify(last) !== JSON.stringify(db.sp.last)) { db.sp.last = last; save(); }
     v.left = i && d.is_playing ? Math.max(0, i.duration_ms - d.progress_ms) : 0;
   }
@@ -400,7 +400,7 @@ async function spLists() {
   const [d, l] = await Promise.all([sp('GET', '/me/player/devices'), sp('GET', '/me/playlists?limit=50')]);
   return {
     devices: ((d && d.devices) || []).filter(x => x.id && !x.is_restricted).map(x => ({ id: x.id, name: x.name, on: x.is_active })),
-    lists: ((l && l.items) || []).filter(Boolean).map(x => ({ uri: x.uri, name: x.name, img: pic(x.images, 60) }))
+    lists: ((l && l.items) || []).filter(Boolean).map(x => ({ uri: x.uri, name: x.name, n: (x.items || x.tracks || {}).total || 0, img: pic(x.images, 60) }))
   };
 }
 async function spShows() {
@@ -454,10 +454,25 @@ async function spPlay(hub) {
       if (isEpisode(uri) && !b.position_ms) try { b.position_ms = (await sp('GET', '/episodes/' + uri.split(':')[2])).resume_point.resume_position_ms || 0; } catch (e) {}
       if (/:(playlist|album):/.test(ctx) && uri) b.offset = { uri };
       await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(id), b);
+      if (b.context_uri && last.mix) await spMix(id);
       return;
     } catch (e) { none(e); }
   }
   throw Object.assign(new Error('Nenhum aparelho com o Spotify aberto'), { status: 409 });
+}
+// Liga o modo aleatório. Só depois de a música começar: antes, o aparelho pode ainda não estar ativo
+async function spMix(id) {
+  for (const t of [600, 1500]) {
+    await wait(t);
+    try { return await sp('PUT', '/me/player/shuffle?state=true&device_id=' + encodeURIComponent(id)); } catch (e) {}
+  }
+}
+// Começa numa música à sorte (n = quantas tem a playlist) e segue em modo aleatório
+async function spList(dev, uri, n) {
+  const go = b => sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), Object.assign({ context_uri: uri }, b));
+  if (!(Number.isInteger(n) && n > 1)) await go();
+  else try { await go({ offset: { position: crypto.randomInt(Math.min(n, 100000)) } }); } catch (e) { if (e.status === 409 || Date.now() < spWait) throw e; await go(); }
+  await spMix(dev);
 }
 let spPlaying = null;
 async function spCmd(o) {
@@ -476,7 +491,7 @@ async function spCmd(o) {
   }
   else if (o.cmd === 'here') { const n = await spNow(); if (n.device) { db.sp.here = n.device; save(); } }
   else if (o.cmd === 'move' && dev) await sp('PUT', '/me/player', { device_ids: [dev], play: true });
-  else if (o.cmd === 'list' && dev && /^spotify:[\w:]+$/.test(o.uri)) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { context_uri: o.uri });
+  else if (o.cmd === 'list' && dev && /^spotify:[\w:]+$/.test(o.uri)) await spList(dev, o.uri, o.n);
   else if (o.cmd === 'episode' && dev && isEpisode(o.uri) && Number.isInteger(o.pos) && o.pos >= 0) await sp('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev), { uris: [o.uri], position_ms: o.pos });
   else throw bad('Pedido desconhecido');
   spCache = null;

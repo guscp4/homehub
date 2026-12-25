@@ -254,7 +254,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
 <script>
 (function () {
   'use strict';
-  var V = 17; // versão, preenchida por construir.py
+  var V = 18; // versão, preenchida por construir.py
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var DC = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -1029,7 +1029,7 @@ h4{font-size:19px;font-weight:600;margin:28px 0 0}
     spBack: function () { show = null; drawLists(); $('sheet').scrollTop = pick.top || 0; },
     spEp: function (v) { var e = show.eps[+v]; wakeAudio(); closeSheet(); songCmd({ cmd: 'episode', uri: e.uri, pos: e.pos, device: dev }); },
     spMove: function () { wakeAudio(); closeSheet(); songCmd({ cmd: 'move', device: dev }); },
-    spList: function (v) { var u = pick.lists[+v].uri; wakeAudio(); closeSheet(); songCmd({ cmd: 'list', uri: u, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
+    spList: function (v) { var l = pick.lists[+v]; wakeAudio(); closeSheet(); songCmd({ cmd: 'list', uri: l.uri, n: l.n, device: dev }); }, settings: openSettings, full: full, update: checkUpdate, close: closeSheet,
     ok: function () { if (!onOk || onOk() !== false) closeSheet(); }
   };
   document.addEventListener('click', function (e) {
